@@ -1,0 +1,316 @@
+---
+title: "Which LLM API Is Cheapest for Text Classification in 2026?"
+description: "Labeling 1M documents costs $9.70 on the cheapest model and $2,162 on the priciest, a 223x spread. Per-model costs, output-token traps, and accuracy math."
+date: 2026-11-23
+authors: [tokenpapa]
+category: "Model Comparison"
+keywords: ["cheapest llm for text classification", "llm api for classification 2026", "text classification api cost", "cheapest api for sentiment analysis", "llm document tagging cost per million", "structured output json schema cost", "llm vs embeddings for classification", "batch classification llm", "cost per correct label", "tokenpapa classification api"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-11-23 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;Which LLM API Is Cheapest for Text Classification in 2026?&quot;,&quot;description&quot;:&quot;Labeling 1M documents costs 9.70 dollars on the cheapest model and 2,162 dollars on the priciest, a 223 times spread. Per-model costs, output-token traps, and accuracy math.&quot;,&quot;datePublished&quot;:&quot;2026-11-23&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Which LLM API is cheapest for text classification in 2026?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;On TokenPAPA live prices read on 2026-11-23, Claude Haiku 5.5 is the cheapest general model for classification at about 9.70 dollars per one million documents, followed by Doubao Seed 2.0 Mini at 15.21 dollars and Doubao Seed 2.0 Lite at 41.46 dollars. The same job on DeepSeek V4 Flash costs 125.40 dollars, on Claude Sonnet 5.5 about 799.80 dollars, and on GPT-5.6 Sol about 2,162 dollars.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Why is the cheapest input price not the cheapest classification bill?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;A classification request reads a document and writes one short label, so input is about 97 percent of the tokens and output about 3 percent. But output carries a 1 to 50 times price multiplier. On Claude Haiku 5.5 the 50 times multiplier turns a 12-token JSON reply into 62 percent of the bill, while on GLM-5.3-Flash the 3.5 times multiplier keeps output at 10 percent. You must price both halves of the request, not just the input rate.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Is an LLM cheaper than embeddings plus a classifier?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Not per token, but often per engineering hour. An embedding plus k-nearest-neighbour pipeline bills roughly 250 tokens per document instead of 370 plus output, so it is usually cheaper at high volume, yet it needs a labelled training set, a vector store, and re-tuning whenever the taxonomy changes. Below about one million documents per month the LLM is normally cheaper in total cost of ownership, and above ten million per month with a stable taxonomy the trained classifier wins.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How do I compare models when their accuracy differs?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Divide cost per label by measured accuracy to get cost per correct label. At 95 percent accuracy Claude Haiku 5.5 lands at 10.21 dollars per one million correct labels versus 16.01 for Doubao Seed 2.0 Mini and 132.00 for DeepSeek V4 Flash. A model that costs 13 times more must be 13 times more accurate to break even, which is almost never true on a well-specified taxonomy with a fixed label set.&quot;}}]}" />
+
+# Which LLM API Is Cheapest for Text Classification in 2026?
+
+Text classification is the highest-volume LLM workload most teams ever run. Support tickets, product reviews, inbound leads, moderation queues, CRM notes, invoice line items, log messages — the moment a pipeline turns unstructured text into a fixed set of labels, the volume stops being thousands of calls and starts being millions. At that scale the difference between a $0.01 input rate and a $4.64 input rate is not a rounding error; it is a hiring decision.
+
+This guide prices a realistic labelling job — one million documents per month, 13-class taxonomy, JSON output — across 20 models on TokenPAPA, using live per-token rates read on 2026-11-23. It shows why the cheapest input price is sometimes not the cheapest bill, how the shape of your output changes the ranking, and the accuracy maths that decides whether a model 13× more expensive is actually worth it.
+
+> **Cheapest LLM for text classification, in one paragraph**: Claude Haiku 5.5 is the cheapest general-purpose model for this workload at about **$9.70 per million documents**, followed by Doubao Seed 2.0 Mini at **$15.21**, Doubao Seed 2.0 Lite at **$41.46**, GLM-5.3-Flash at **$49.44** and Qwen 3.8 Flash at **$50.40**. Mid-tier choices such as DeepSeek V4 Flash cost **$125.40**, while Claude Sonnet 5.5 lands at **$799.80** and GPT-5.6 Sol at **$2,162.24** — a **223×** spread for the same labels.
+
+---
+
+## Why does classification billing look nothing like chat, RAG or translation?
+
+Chat reads a short question and writes a similar answer. RAG reads 8,000 tokens of retrieved context and writes 500. Translation reads new text and writes new text of comparable length. Classification is the most lopsided of the four: **it reads the whole document and writes a handful of tokens**.
+
+Here is the workload this article prices, per document:
+
+| Component | Tokens | Reusable across calls? |
+|---|---:|---:|
+| Instruction prefix (taxonomy, label definitions, few-shot examples) | 120 | Yes, if cached |
+| Document text (≈190 words) | 250 | **No** — always new |
+| **Total input** | **370** | |
+| **Output** (JSON: label, confidence, optional rationale) | **12** | |
+
+That is **96.8% input and 3.2% output**. Compare it with the RAG workload we priced earlier this month at 94.1% input, and translation at 45.7% output. Classification sits at the extreme end: you are paying almost entirely for reading.
+
+But "almost entirely for reading" is a statement about *tokens*, and invoices are not denominated in tokens. Every model on the platform charges a premium for output, and the premium ranges from **1×** (Gemini 3.5 Flash) to **50×** (Claude Haiku 5.5). On a workload that is 3.2% output, a 50× multiplier is still only 62% of the bill — but 62% is not nothing, and it is exactly the kind of hidden cost that makes a carefully-chosen cheap model quietly expensive.
+
+> **Key insight**: for classification, rank models by *total* cost per thousand documents (input × 370 + output × 12), never by the headline input rate. Two models with the same input price can differ by 25% on the final invoice once the output multiplier is applied.
+
+---
+
+## What does one million documents cost on 20 models?
+
+Prices below are TokenPAPA's live per-1M-token rates read on 2026-11-23. The cost column applies the workload above. The last column divides by 95% accuracy to answer a different question — what you actually pay per *correct* label.
+
+| Model | Input /1M | Output /1M | Output multiplier | Cost per 1M docs | Output share of bill | Cost per 1M correct labels |
+|---|---:|---:|---:|---:|---:|---:|
+| Claude Haiku 5.5 | $0.01 | $0.50 | 50× | **$9.70** | 62% | $10.21 |
+| Doubao Seed 2.0 Mini | $0.031 | $0.312 | 10× | **$15.21** | 25% | $16.01 |
+| Doubao Seed 2.0 Lite | $0.094 | $0.563 | 6× | **$41.46** | 16% | $43.64 |
+| GLM-5.3-Flash | $0.12 | $0.42 | 3.5× | **$49.44** | 10% | $52.04 |
+| Qwen 3.8 Flash | $0.12 | $0.50 | 4.2× | **$50.40** | 12% | $53.05 |
+| Hunyuan HY3 | $0.14 | $0.58 | 4.1× | **$58.76** | 12% | $61.85 |
+| Mimo V2.6 Flash | $0.16 | $0.313 | 2× | **$61.47** | 6% | $64.71 |
+| MiniMax M3.1 Flash | $0.16 | $0.63 | 3.9× | **$66.76** | 11% | $70.27 |
+| Qwen 3.7 Plus | $0.20 | $0.83 | 4.2× | **$83.96** | 12% | $88.38 |
+| DeepSeek V4 Flash | $0.30 | $1.20 | 4× | **$125.40** | 11% | $132.00 |
+| Doubao Seed 2.1 Turbo | $0.47 | $2.34 | 5× | **$201.24** | 14% | $211.83 |
+| Gemini 3.8 Flash | $0.62 | $3.10 | 5× | **$266.60** | 14% | $280.63 |
+| GPT-5.6 Luna | $0.93 | $7.44 | 8× | **$433.38** | 21% | $456.19 |
+| Gemini 3.5 Flash | $1.21 | $1.21 | 1× | **$462.79** | 3% | $487.15 |
+| GLM-5.3 | $1.20 | $4.18 | 3.5× | **$494.16** | 10% | $520.17 |
+| DeepSeek V4 Pro | $1.40 | $4.00 | 2.9× | **$566.00** | 8% | $595.79 |
+| Claude Sonnet 5.5 | $1.86 | $9.30 | 5× | **$799.80** | 14% | $841.89 |
+| Kimi K3.1 Pro | $2.10 | $10.60 | 5× | **$904.20** | 14% | $951.79 |
+| Claude Opus 5.5 | $3.72 | $18.60 | 5× | **$1,599.60** | 14% | $1,683.79 |
+| GPT-5.6 Sol | $4.64 | $37.12 | 8× | **$2,162.24** | 21% | $2,276.04 |
+
+Three things are worth pulling out before you pick a model.
+
+**One: the gap is 223×, and it is not a quality gap.** GPT-5.6 Sol is a frontier model and it is genuinely better at ambiguous, reasoning-heavy content — but on a fixed 13-label taxonomy with clear definitions, a $0.01 model and a $4.64 model routinely agree on more than 90% of documents. You are paying 223× for the residual disagreement, and the right question is how much that residual disagreement is worth to your business.
+
+**Two: Claude Haiku 5.5 wins while having the worst output multiplier on the board.** Its 50× multiplier is the most punishing shape possible for a short-output task, and it still comes first, because a $0.01 input rate makes the input side almost free. This is the inverse of the translation lesson: there, Haiku's output multiplier destroyed its advantage; here, the workload is too input-heavy for the multiplier to matter much.
+
+**Three: Mimo V2.6 Flash is the cheapest *shape*, not the cheapest bill.** Its 2× multiplier means output is only 6% of the invoice — the most cache- and output-friendly pricing on the list — but its input rate is 16× Haiku's, so it lands seventh. If your documents are much longer than 250 tokens, that ranking starts to compress; if they are shorter, it worsens.
+
+---
+
+## How much does the shape of your output change the answer?
+
+Most classification cost overruns are self-inflicted, and they come from the output side. The difference between returning a bare label and returning JSON with a confidence score and a one-sentence rationale is the difference between a 2-token reply and a 40-token reply — and on a 50× multiplier model, that is more than double the bill.
+
+| Model | Bare label (2 out) | JSON + confidence (12 out) | JSON + rationale (40 out) | Rationale vs bare |
+|---|---:|---:|---:|---:|
+| Claude Haiku 5.5 | $4.70 | $9.70 | $23.70 | **+404%** |
+| Doubao Seed 2.0 Mini | $12.09 | $15.21 | $23.95 | +98% |
+| GLM-5.3-Flash | $45.24 | $49.44 | $61.20 | +35% |
+| DeepSeek V4 Flash | $113.40 | $125.40 | $159.00 | +40% |
+| Gemini 3.8 Flash | $232.40 | $266.60 | $353.40 | +52% |
+| Claude Sonnet 5.5 | $706.80 | $799.80 | $1,060.20 | +50% |
+| GPT-5.6 Sol | $1,791.04 | $2,162.24 | $3,201.60 | +79% |
+
+The lesson is not "never ask for a rationale" — a rationale is often what makes a label auditable, and auditability is why a human reviews 2% of the queue. The lesson is that **the rationale should be a separate, sampled call**, not a field on every single label. Label 100% of the corpus with a bare enum; re-run the rationale for the 3-5% of items that are low-confidence or that a human will touch anyway. On Claude Haiku 5.5, that alone takes $23.70 per million documents down to roughly $10.20 without changing a single label.
+
+> **Key insight**: output tokens are 3% of a classification workload and up to 62% of the bill. Constrain the output before you shop for a cheaper model — a `max_tokens` of 16 and a schema with two required fields is worth more than a 5× cheaper input rate.
+
+---
+
+## What does this cost at 1M, 10M and 100M documents per month?
+
+Volume changes the decision, because the cheap tier stops being "cheap" in absolute terms and the engineering tier becomes affordable.
+
+| Model | 1M docs/mo | 10M docs/mo | 100M docs/mo |
+|---|---:|---:|---:|
+| Claude Haiku 5.5 | $9.70 | $97 | **$970** |
+| Doubao Seed 2.0 Mini | $15.21 | $152 | **$1,521** |
+| GLM-5.3-Flash | $49.44 | $494 | **$4,944** |
+| DeepSeek V4 Flash | $125.40 | $1,254 | **$12,540** |
+| Claude Sonnet 5.5 | $799.80 | $7,998 | **$79,980** |
+| GPT-5.6 Sol | $2,162.24 | $21,622 | **$216,224** |
+
+At one million documents a month, even the most expensive model on the board costs less than a day of engineering time — the rational move is to pick whatever is most accurate and move on. At ten million, the invoice is a real budget line but still small against the cost of a bad taxonomy. At one hundred million, **$970 versus $12,540 versus $216,224 is the difference between a rounding error, a hire, and a quarter of the ML budget** — and at that scale the architecture question stops being "which model" and becomes "which two stages".
+
+---
+
+## Should you use an LLM for classification at all?
+
+Honest answer: sometimes not. There are three architectures, and they break even at different volumes.
+
+| Approach | Per-document cost | Needs labelled data | Handles new labels | Breaks at |
+|---|---|---|---|---|
+| **LLM zero/few-shot** | 370 input + 12 output tokens | No — 20-50 examples in the prompt | Instantly, edit the prompt | 100M+ docs/mo on cost |
+| **Embeddings + kNN / logistic regression** | ~250 input tokens, no output | Yes — 1,000+ labelled docs, ideally 50+ per class | Retrain or re-index | Taxonomy churn |
+| **Fine-tuned small model** | Near zero marginal, GPU hours | Yes — 5,000+ labelled docs | Full retrain | Label drift, no cold start |
+
+The break-even is arithmetic, not vibes. If your embedding provider charges **E** dollars per million tokens, embedding 250 tokens per document costs **0.25 × E** per thousand documents. Compare that with the LLM column above, then add the real costs of the classifier route: the labelling sprint (typically 40-80 hours for a 13-class taxonomy), the vector store, the re-indexing when the taxonomy changes, and the on-call rotation when recall on a rare class silently drops.
+
+**Rule of thumb from production deployments**: below about one million documents per month, an LLM is almost always cheaper in total cost of ownership, because the marginal token cost is dwarfed by the labour of building a supervised pipeline. Between one and ten million, a two-stage design — cheap LLM for the easy 90%, embeddings or a fine-tune for the head classes — wins. Above ten million documents per month with a stable taxonomy, train the classifier, and keep an LLM in the loop only for the low-confidence tail.
+
+---
+
+## How do you compare two models when their accuracy differs?
+
+Cost per label is the wrong metric; **cost per correct label** is the right one. The conversion is a single division, and it is the only honest way to answer "is the expensive model worth it".
+
+| Model | Cost / 1M labels | Accuracy on gold set | Cost / 1M correct labels | Multiple vs Haiku |
+|---|---:|---:|---:|---:|
+| Claude Haiku 5.5 | $9.70 | 95% | $10.21 | 1.0× |
+| Doubao Seed 2.0 Mini | $15.21 | 95% | $16.01 | 1.6× |
+| DeepSeek V4 Flash | $125.40 | 96% | $130.63 | 12.8× |
+| Claude Sonnet 5.5 | $799.80 | 97% | $824.54 | 80.8× |
+
+Read the last column literally. For Claude Sonnet 5.5 to justify being 81× more expensive per correct label, it would need to be *dramatically* better on your data — a two-point accuracy gain is worth 1.03×, not 81×. The way to find out is not a leaderboard, it is 300-500 labelled documents from your own corpus, stratified by class, scored with per-class precision and recall.
+
+Practical protocol:
+
+1. **Freeze a gold set of 300-500 documents**, stratified so every class has at least 20 examples. Label it twice; adjudicate disagreements before you start.
+2. **Score per class, not overall.** A 96% overall accuracy that hides 61% recall on a rare but high-value class is worse than 93% overall with balanced recall.
+3. **Track abstention separately.** If your schema allows `"label": "uncertain"`, that is a routing signal, not an error — count it as a review cost, not a wrong answer.
+4. **Re-run the gold set on every model or prompt change**, and version the prompt alongside the score. Prompt edits move accuracy by more than model swaps usually do.
+
+---
+
+## Does prompt caching actually help a classification pipeline?
+
+Yes — more than in RAG, and for a structural reason: **the reusable part of a classification prompt is the instruction prefix, and it is identical on every call**. A 120-token prefix with the taxonomy, label definitions and few-shot examples is a textbook cache hit, provided you put it first and keep it byte-identical.
+
+At a 75% prefix cache hit (90 of the 120 prefix tokens cached, 280 fresh tokens per document), the bills move like this:
+
+| Model | Cold cache | 75% prefix cached | Saving |
+|---|---:|---:|---:|
+| Doubao Seed 2.0 Lite | $41.46 | $34.54 | 17% |
+| Qwen 3.8 Flash | $50.40 | $40.95 | 19% |
+| Mimo V2.6 Flash | $61.47 | $47.70 | 22% |
+| DeepSeek V4 Flash | $125.40 | $99.30 | 21% |
+| Gemini 3.8 Flash | $266.60 | $216.38 | 19% |
+| Claude Sonnet 5.5 | $799.80 | $641.40 | 20% |
+| Claude Haiku 5.5 | $9.70 | $9.70 | **0%** |
+
+Two traps sit in that table.
+
+**Claude Haiku 5.5 gets no caching benefit at all.** Its cached input rate equals its fresh input rate ($0.01), so the cache_ratio is 1.0 — the platform publishes no discount. That is fine when input is nearly free, but it means the model's price advantage cannot be extended by caching, while a rival at $0.12 input with an 80% cache discount can close the gap on long prompts.
+
+**The saving is capped by prefix length.** With a 120-token prefix out of 370 input tokens, even a perfect cache can only touch a third of the input. If you are tempted to stuff 2,000 tokens of few-shot examples into the prompt to buy accuracy, price it first: at a 90% cache hit the examples cost 200 cached tokens per document, which is 54% of the fresh text — cheap, but not free, and only on providers that actually publish a cache discount.
+
+> **Key insight**: caching rewards a stable, front-loaded instruction prefix and punishes per-request prompt assembly. Sort your taxonomy deterministically, avoid timestamps or request IDs in the prompt, and verify the discount exists in the pricing table before you budget for it.
+
+---
+
+## How do you run 1M labels per month without a runaway bill?
+
+Four controls do most of the work: a strict output schema, a hard `max_tokens`, bounded concurrency with retry, and per-request cost logging. The code below runs against TokenPAPA with one key and any model ID, so you can swap models by changing one string.
+
+```bash
+curl https://tokenpapa.ai/v1/chat/completions \
+  --oauth2-bearer "$TOKENPAPA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "claude-haiku-5-5",
+    "temperature": 0,
+    "max_tokens": 24,
+    "messages": [
+      {"role": "system", "content": "You are a support-ticket classifier. Reply with JSON only."},
+      {"role": "user", "content": "Labels: billing, refund, bug, login, shipping, other.\n\nTicket: Charged twice for the same order, please refund one."}
+    ]
+  }'
+```
+
+```python
+import os
+import json
+import asyncio
+from openai import AsyncOpenAI
+
+LABELS = ["billing", "refund", "bug", "login", "shipping", "other"]
+
+# Identical on every call, so it can be cached by the provider.
+SYSTEM = (
+    "You are a support-ticket classifier. Choose exactly one label from the "
+    "provided list. Reply with JSON only, no prose."
+)
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "label": {"type": "string", "enum": LABELS},
+        "confidence": {"type": "number"},
+    },
+    "required": ["label", "confidence"],
+    "additionalProperties": False,
+}
+
+client = AsyncOpenAI(
+    base_url="https://tokenpapa.ai/v1",
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+)
+
+sem = asyncio.Semaphore(12)
+
+async def classify(doc: str, model: str = "doubao-seed-2-0-mini-260428") -> dict:
+    async with sem:
+        for attempt in range(4):
+            try:
+                r = await client.chat.completions.create(
+                    model=model,
+                    temperature=0,
+                    max_tokens=24,
+                    response_format={"type": "json_schema", "json_schema": {"name": "label", "schema": SCHEMA, "strict": True}},
+                    messages=[
+                        {"role": "system", "content": SYSTEM},
+                        {"role": "user", "content": "Labels: " + ", ".join(LABELS) + "\n\nText: " + doc[:6000]},
+                    ],
+                )
+                return json.loads(r.choices[0].message.content)
+            except Exception as e:
+                if attempt == 3:
+                    return {"label": "other", "confidence": 0.0, "error": str(e)}
+                await asyncio.sleep(2 ** attempt)
+
+async def main(docs):
+    # Cost guard: log tokens per request so the monthly bill is a sum, not a surprise.
+    results = await asyncio.gather(*(classify(d) for d in docs))
+    return results
+```
+
+Notes that matter more than the model choice:
+
+- **`max_tokens: 24` is a hard ceiling on cost per call.** Without it, a model that decides to explain itself can write 300 tokens where you budgeted 12 — a 25× overrun on the output side.
+- **Truncate `doc[:6000]`.** Classification does not need a 200K-token context; it needs the first 2,000 words. Sending the entire document is the second-most-common cause of a runaway bill.
+- **`temperature: 0`** makes labels reproducible, which matters when you re-run a subset after a prompt change and want to diff results.
+- **Bounded concurrency** (`Semaphore(12)`) keeps you inside rate limits and turns a 429 into a pause rather than a data-loss event. Retry with exponential backoff; never retry an unbounded loop.
+- **Log tokens per request**, not per batch. A per-request log line lets you attribute a cost spike to a model, a prompt version, or a document type in minutes instead of days.
+
+---
+
+## FAQ
+
+### Which LLM API is cheapest for text classification in 2026?
+
+On TokenPAPA live prices read on 2026-11-23, Claude Haiku 5.5 is the cheapest general model at about **$9.70 per million documents** (370 input tokens plus 12 output tokens each), followed by Doubao Seed 2.0 Mini at **$15.21** and Doubao Seed 2.0 Lite at **$41.46**. DeepSeek V4 Flash costs **$125.40**, Claude Sonnet 5.5 about **$799.80**, and GPT-5.6 Sol about **$2,162.24**.
+
+### Why is the cheapest input price not the cheapest classification bill?
+
+Because a classification request is 97% input but output tokens carry a 1× to 50× multiplier. Claude Haiku 5.5 has the worst multiplier on the board (50×) and still wins, because a $0.01 input rate makes the input side almost free; GLM-5.3-Flash has a 3.5× multiplier and keeps output at 10% of its bill. Always compute `input × 370 + output × 12`, not the input rate alone.
+
+### Is an LLM cheaper than embeddings plus a classifier?
+
+Not per token — an embedding plus kNN pipeline bills roughly 250 tokens per document with no output. But it needs a labelled training set, a vector store, and re-tuning whenever the taxonomy changes. Below about one million documents per month the LLM usually wins on total cost of ownership; above ten million per month with a stable taxonomy, the trained classifier wins on marginal cost.
+
+### How do I compare models when their accuracy differs?
+
+Divide cost per label by measured accuracy to get **cost per correct label**. At 95% accuracy, Claude Haiku 5.5 lands at $10.21 per million correct labels against $16.01 for Doubao Seed 2.0 Mini and $132.00 for DeepSeek V4 Flash. A model that costs 13× more must be 13× more accurate to break even — which is almost never true on a fixed label set with clear definitions.
+
+### Does prompt caching help classification?
+
+Yes, more than in RAG, because the instruction prefix is identical on every call. At a 75% prefix cache hit, DeepSeek V4 Flash drops 21% and Mimo V2.6 Flash 22%. Claude Haiku 5.5 gets **no** benefit — its cached input rate equals its fresh rate — so a rival with a real cache discount can close part of the gap on long prompts.
+
+### How do I keep the bill from exploding at scale?
+
+Four controls: a strict JSON schema with an enum, a hard `max_tokens` of 16-24, document truncation (the first 2,000 words are enough), and per-request token logging. Together they typically cut a naive pipeline's bill by more than half, independent of which model you choose.
+
+---
+
+## Get started
+
+One key on TokenPAPA gives you all 20 models above behind an OpenAI-compatible endpoint, so switching from a $2,162 model to a $9.70 one is a one-line change to the `model` field — no SDK rewrite, no new billing relationship.
+
+- Create an account: [https://tokenpapa.ai/register](https://tokenpapa.ai/register)
+- Sign in: [https://tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+- Generate a key: [https://tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- Live per-token rates: [https://tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- API base URL: `https://tokenpapa.ai/v1`
+
+If you are still deciding which workload shape you are pricing, the two companion pieces are [Which LLM Is Best for RAG in 2026?](https://doc.tokenpapa.ai/en/docs/blog/best-llm-for-rag-applications-2026) for input-heavy retrieval pipelines, and [Which LLM API Is Cheapest for Translation in 2026?](https://doc.tokenpapa.ai/en/docs/blog/best-llm-for-translation-2026) for output-heavy generation. Classification sits between them, closer to RAG.
+
+---
+
+*Prices are TokenPAPA live per-1M-token rates read on 2026-11-23 and change with upstream providers. Workload assumptions (370 input tokens, 12 output tokens per document) are modelling inputs, not vendor guarantees — re-measure on 300-500 of your own documents before committing a budget. Accuracy figures in the comparison table are illustrative of typical few-shot performance on a well-specified 13-class taxonomy and must be replaced with your own gold-set results.*

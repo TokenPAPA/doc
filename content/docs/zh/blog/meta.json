@@ -4,6 +4,7 @@
   "icon": "Newspaper",
   "root": true,
   "pages": [
+    "cheapest-llm-for-text-classification-2026",
     "best-llm-for-translation-2026",
     "best-llm-for-rag-applications-2026",
     "claude-code-custom-api-endpoint",
