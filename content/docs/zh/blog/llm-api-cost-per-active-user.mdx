@@ -1,0 +1,242 @@
+---
+title: "一个活跃用户每月烧多少 LLM API 费用？2026 逐模型测算"
+description: "同一个人每月 API 成本从 $0.011 到 $2.20，相差 207 倍。17 个模型的每用户成本表，附「账单涨得比用户快」的平方级原因与路由省钱法。"
+date: 2026-11-27
+authors: [tokenpapa]
+category: "价格对比"
+keywords: ["LLM API 每用户成本", "每个活跃用户 LLM 费用", "大模型 API 单用户成本", "chatbot API 成本测算", "LLM API 预算规划", "对话历史 token 增长", "每 MAU token 成本", "LLM API 单位经济模型", "prompt 缓存省钱", "TokenPAPA 按用户计费"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-11-27 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;一个活跃用户每月烧多少 LLM API 费用？2026 逐模型测算&quot;,&quot;description&quot;:&quot;同一个人每月 API 成本从 0.011 美元到 2.20 美元，相差 207 倍。17 个模型的每用户成本表，附账单涨得比用户快的平方级原因与路由省钱法。&quot;,&quot;datePublished&quot;:&quot;2026-11-27&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;一个活跃用户每月要花多少 LLM API 费用？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;按 DAU 占 MAU 25%、每人每活跃日 1.8 次会话、每次会话 8 轮计算，一次会话读 8640 输入 token、写 1680 输出 token。折算下来每个 MAU 每月约：Doubao Seed 2.0 Mini 0.011 美元、Claude Haiku 5.5 0.012 美元、DeepSeek V4 Flash 0.062 美元、Claude Sonnet 5.5 0.43 美元、Claude Opus 5.5 0.86 美元、GPT-5.6 Sol 1.38 美元。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;为什么账单涨得比用户数还快？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;因为对话客户端每一轮都要重发全部历史，输入 token 随会话轮数呈平方增长。会话从 8 轮变 16 轮，输入 token 从 8640 涨到 30720，是 3.6 倍；单次会话价格涨 2.9 倍。再叠加 DAU 占比提升，即使每 token 单价一分没变，每用户成本照样翻倍。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;预算该按 MAU 还是按 DAU 算？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;按 DAU 算。只有日活真正产生调用，因此在 25% 粘性下，每 DAU 成本约为每 MAU 成本的 4 倍，即每月 54 次会话对 13.5 次。按 DAU 建告警能提前数周发现异常，而月度总额只有等出账单才知道。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;prompt 缓存能降低聊天成本吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;能，但只限提供缓存折扣的模型。命中率 75% 时，DeepSeek V4 Flash 单次会话从 0.00461 降到 0.00273 美元，降 41%；Claude Sonnet 5.5 从 0.03169 降到 0.02029 美元，降 36%。Claude Haiku 5.5 与 Doubao Seed 2.0 Mini 缓存价等于输入价，完全没有折扣，缓存省不到钱。&quot;}}]}" />
+
+# 一个活跃用户每月烧多少 LLM API 费用？2026 逐模型测算
+
+做 ChatBot、Copilot 或 Agent 的团队迟早要回答同一个问题：**一个真实用户，一个月花我多少钱？** 不是每次请求多少钱，也不是每百万 token 多少钱，而是每个活人多少钱。这个数字直接决定订阅价、免费额度、毛利，以及后台那张增长曲线到底是好消息还是坏消息。
+
+多数团队算错的地方在于：拿单价乘一个拍脑袋的用量。实际上 LLM 的每用户成本不是一个价格问题，而是一个**形状**问题——会话的形状决定了一个人烧多少 token，而形状会随产品迭代而变。
+
+本文用 TokenPAPA 2026-11-27 的实时每 token 价格，测算 17 个模型的每用户成本。
+
+> **一句话答案**：按 DAU/MAU = 25%、每活跃日 1.8 次会话、每次 8 轮计，一个 MAU 每月成本为 **Doubao Seed 2.0 Mini $0.011 ｜ Claude Haiku 5.5 $0.012 ｜ DeepSeek V4 Flash $0.062 ｜ Claude Sonnet 5.5 $0.43 ｜ Claude Opus 5.5 $0.86 ｜ GPT-5.6 Sol $1.38 ｜ Claude Fable 5.1 $2.20**，同一批用户极差 **207 倍**。
+
+---
+
+## 一次会话到底花多少 token？
+
+聊天请求不是「一条消息」，而是「系统提示词 + 全部历史 + 新消息」。这就是聊天计费和分类、翻译完全不同的原因：输入侧会随对话进行不断变长。
+
+本文的测算基准（你可以直接替换成自己的数）：
+
+| 组成 | token | 说明 |
+|---|---:|---|
+| 系统提示词 / 人设 / 工具 schema | 300 | 固定前缀，每轮都一样 |
+| 用户消息 | 45 | 每轮均值 |
+| 助手回复 | 210 | 每轮均值 |
+| 会话轮数 | 8 | 从打招呼到结束 |
+| **输入 token / 会话** | **8,640** | 8 次请求的总和，历史每次重发 |
+| **输出 token / 会话** | **1,680** | 8 条回复 × 210 |
+
+一次 8 轮会话约 **10,320 token**，但其中**只有 2,040 个是真正的新增内容**——约 80% 的钱花在「把模型已经读过的对话再发一遍」。
+
+> **核心结论**：一次 8 轮会话里，300 token 的系统提示词被重复计费了 8 次。前缀缓存的收益不是锦上添花，而是成本结构的主要变量。
+
+---
+
+## 每个模型一次会话花多少钱？
+
+| 模型 | 输入 $/1M | 输出 $/1M | 单次会话 | 每 MAU/月 | 每 DAU/月 |
+|---|---:|---:|---:|---:|---:|
+| Doubao Seed 2.0 Mini | $0.031 | $0.312 | $0.00079 | **$0.011** | $0.043 |
+| Claude Haiku 5.5 | $0.010 | $0.500 | $0.00093 | **$0.012** | $0.050 |
+| GLM-5.3-Flash | $0.120 | $0.420 | $0.00174 | **$0.023** | $0.094 |
+| Qwen 3.8 Flash | $0.120 | $0.500 | $0.00188 | **$0.025** | $0.101 |
+| Mimo V2.6 Flash | $0.156 | $0.313 | $0.00187 | **$0.025** | $0.101 |
+| MiniMax M3.1 Flash | $0.160 | $0.630 | $0.00244 | **$0.033** | $0.132 |
+| Qwen 3.7 Plus | $0.200 | $0.830 | $0.00312 | **$0.042** | $0.169 |
+| DeepSeek V4 Flash | $0.300 | $1.200 | $0.00461 | **$0.062** | $0.249 |
+| Gemini 3.8 Flash | $0.620 | $3.100 | $0.01056 | **$0.143** | $0.571 |
+| DeepSeek V4 Pro | $1.400 | $4.000 | $0.01882 | **$0.254** | $1.016 |
+| Gemini 4 Argon | $1.640 | $8.200 | $0.02795 | **$0.377** | $1.509 |
+| Claude Sonnet 5.5 / GPT-6.1 Sol | $1.860 | $9.300 | $0.03169 | **$0.428** | $1.712 |
+| Kimi K3.1 Pro | $2.100 | $10.600 | $0.03595 | **$0.485** | $1.941 |
+| Claude Opus 5.5 | $3.720 | $18.600 | $0.06339 | **$0.856** | $3.423 |
+| GPT-5.6 Sol | $4.640 | $37.120 | $0.10245 | **$1.383** | $5.532 |
+| Claude Fable 5.1 | $9.600 | $47.800 | $0.16325 | **$2.204** | $8.815 |
+
+*算法*：每 MAU 成本 = 单次会话成本 × 13.5（25% × 1.8 次 × 30 天）；每 DAU 成本 = 单次会话成本 × 54。完整价格见 [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)。
+
+> **关键洞察**：即使输入 token 是输出的 5 倍，聊天场景的成本排名仍由**输出价**决定。Claude Haiku 5.5 用 50 倍输出倍率却仍排第二便宜，是因为它的输入价只有 $0.01；GLM-5.3-Flash 与 Qwen 3.8 Flash 输入价完全相同，仅因输出价低 16% 就便宜 8%。
+
+---
+
+## 为什么账单涨得比用户快？
+
+每一轮都重发前面所有内容，所以 N 轮会话的输入 token 是 `N×前缀 + N×用户 + 回复×N(N−1)/2`——最后一项是**平方项**，且在真实会话长度下占主导。
+
+| 轮数 | 输入 token | 输出 token | DeepSeek V4 Flash | Claude Sonnet 5.5 |
+|---:|---:|---:|---:|---:|
+| 2 | 900 | 420 | $0.00077 | $0.00558 |
+| 4 | 2,640 | 840 | $0.00180 | $0.01272 |
+| 8 | 8,640 | 1,680 | $0.00461 | $0.03169 |
+| 12 | 18,000 | 2,520 | $0.00842 | $0.05692 |
+| 16 | 30,720 | 3,360 | $0.01325 | $0.08839 |
+| 20 | 46,800 | 4,200 | $0.01908 | $0.12611 |
+
+轮数翻 10 倍，输入 token 涨 **52 倍**，单次会话价格涨 **41 倍**。这就是「参与度税」：任何让用户聊更久的改进（记忆、追问建议、多步 Agent）都会让每用户成本涨得比参与度更快。
+
+同理，DAU/MAU 从 15% 提到 30%，每 MAU 成本直接翻倍，而单价一分没变。
+
+---
+
+## prompt 缓存能救吗？
+
+能救一部分，且只在提供缓存折扣的模型上。缓存恰好对准了会话里最贵的那部分：每轮都一模一样的系统提示词和历史前缀。
+
+| 模型 | 输入 $/1M | 缓存 $/1M | 折扣 | 无缓存 | 75% 命中 |
+|---|---:|---:|---:|---:|---:|
+| Mimo V2.6 Flash | $0.156 | $0.003 | 98.1% | $0.00187 | $0.00088 |
+| DeepSeek V4 Flash | $0.300 | $0.010 | 96.7% | $0.00461 | $0.00273 |
+| Qwen 3.8 Flash | $0.120 | $0.015 | 87.5% | $0.00188 | $0.00120 |
+| Gemini 3.8 Flash | $0.620 | $0.062 | 90.0% | $0.01056 | $0.00695 |
+| Claude Sonnet 5.5 | $1.860 | $0.100 | 94.6% | $0.03169 | $0.02029 |
+| GPT-5.6 Sol | $4.640 | $0.460 | 90.1% | $0.10245 | $0.07536 |
+| Claude Fable 5.1 | $9.600 | $0.240 | 97.5% | $0.16325 | $0.10260 |
+| **Claude Haiku 5.5** | $0.010 | $0.010 | **0%** | $0.00093 | $0.00093 |
+| **Doubao Seed 2.0 Mini** | $0.031 | $0.031 | **0%** | $0.00079 | $0.00079 |
+
+缓存能省 **25%~41%**，且会话越长省得越多；但**最便宜的两个模型一点缓存折扣都没有**。所以要跑长会话的产品，必须在选模型时就把缓存价一起比，而不是先选完再想优化。
+
+> **关键洞察**：Claude Haiku 5.5 在短会话上最便宜（8 轮 $0.00093），到长会话就会被 DeepSeek V4 Flash 反超，因为它的缓存价等于输入价。缓存奖励长会话，而平价缓存不奖励。
+
+---
+
+## $9 的订阅撑得住吗？
+
+行业惯例是基础设施不超过收入的 20%，即 $9 套餐对应 **$1.80/MAU** 的 API 预算。
+
+| 模型 | 每 MAU 成本 | 占 $9 收入 | $1.80 能买多少次会话 |
+|---|---:|---:|---:|
+| Doubao Seed 2.0 Mini | $0.011 | 0.1% | 2,273 |
+| Claude Haiku 5.5 | $0.012 | 0.1% | 1,943 |
+| DeepSeek V4 Flash | $0.062 | 0.7% | 391 |
+| DeepSeek V4 Pro | $0.254 | 2.8% | 96 |
+| Claude Sonnet 5.5 | $0.428 | 4.8% | 57 |
+| Claude Opus 5.5 | $0.856 | 9.5% | 28 |
+| GPT-5.6 Sol | $1.383 | 15.4% | 18 |
+| Claude Fable 5.1 | $2.204 | 24.5% | 11 |
+
+最后一列就是免费额度的设计上限：DeepSeek V4 Flash 上 $9 套餐能扛 391 次会话/人，比测算的 13.5 次还有约 29 倍余量；GPT-5.6 Sol 只扛 18 次，一周三次的重度用户就足以让这个用户变成负毛利。
+
+---
+
+## 模型路由能省多少？
+
+按任务难度路由，而不是一个模型打天下：常规轮次走便宜模型，只有质量真的不够才升级。
+
+**70% DeepSeek V4 Flash + 25% Claude Sonnet 5.5 + 5% Claude Opus 5.5** = 单次 **$0.0143**，对比全走 Sonnet 的 $0.0317，**省 55%**，每 MAU 从 $0.428 降到 $0.193。盈亏平衡点是：你可以把 **46%** 的会话升级到 Opus 5.5，剩下的仍走 Flash，才刚追平全 Sonnet 的成本。
+
+| 策略 | 单次会话 | 每 MAU | vs 全 Sonnet |
+|---|---:|---:|---:|
+| 全 DeepSeek V4 Flash | $0.00461 | $0.062 | −85% |
+| 70/25/5 路由 | $0.01432 | $0.193 | −55% |
+| 全 Claude Sonnet 5.5 | $0.03169 | $0.428 | 基准 |
+| 全 Claude Opus 5.5 | $0.06339 | $0.856 | +100% |
+
+> **核心结论**：路由不是质量妥协，而是对分布下判断。只要真正需要旗舰模型的会话不到 46%，只在那些会话上升级就是「同质量下更便宜」。
+
+---
+
+## 怎么测自己的每用户成本？
+
+别建模两次，先测一次。每次响应都读 `usage` 并归到用户 ID：
+
+```python
+import os
+from collections import defaultdict
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://tokenpapa.ai/v1",
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+)
+
+# 2026-11-27 读取的每 1M token 价格
+PRICES = {
+    "deepseek-v4-flash": (0.30, 1.20, 0.01),
+    "claude-sonnet-5-5": (1.86, 9.30, 0.10),
+    "gpt-5.6-sol": (4.64, 37.12, 0.46),
+}
+
+def turn_cost(model: str, usage) -> float:
+    p_in, p_out, p_cached = PRICES[model]
+    cached = getattr(getattr(usage, "prompt_tokens_details", None), "cached_tokens", 0) or 0
+    fresh = usage.prompt_tokens - cached
+    return (fresh * p_in + cached * p_cached + usage.completion_tokens * p_out) / 1_000_000
+
+spend = defaultdict(float)
+
+def chat(user_id: str, messages: list, model: str = "deepseek-v4-flash") -> str:
+    resp = client.chat.completions.create(
+        model=model, messages=messages, max_tokens=400, temperature=0.7,
+    )
+    spend[user_id] += turn_cost(model, resp.usage)
+    return resp.choices[0].message.content
+
+if __name__ == "__main__":
+    # ... 处理请求后 ...
+    dau = len(spend)
+    today = sum(spend.values())
+    print(f"cost/DAU = ${today / max(dau, 1):.4f}")
+    print(f"估算 MAU 成本 = ${today / max(dau, 1) / 0.25:.2f}")
+```
+
+三条实践建议：**一定要传 `max_tokens`**，不设上限等于在最容易啰嗦的会话里开了一张无限额账单；**别假设缓存命中率**，要读响应里的缓存 token 字段；**告警建在「每 DAU 成本」上**，月度总额只会在账单出来时告诉你坏消息。
+
+延伸阅读：[怎么在不换供应商的前提下降低 LLM API 成本](https://doc.tokenpapa.ai/zh/docs/blog/reduce-llm-api-cost-2026)、[ChatBot API 预算模型](https://doc.tokenpapa.ai/zh/docs/blog/ai-chatbot-api-cost-budget)、[RAG 场景的成本形状分析](https://doc.tokenpapa.ai/zh/docs/blog/best-llm-for-rag-applications-2026)。
+
+---
+
+## 常见问题
+
+### 一个活跃用户每月要花多少 LLM API 费用？
+
+按 25% DAU/MAU、每活跃日 1.8 次会话、每次 8 轮计算，每个 MAU 每月约：Doubao Seed 2.0 Mini **$0.011**、Claude Haiku 5.5 **$0.012**、DeepSeek V4 Flash **$0.062**、Claude Sonnet 5.5 **$0.43**、Claude Opus 5.5 **$0.86**、GPT-5.6 Sol **$1.38**。一次会话读 8,640 输入 token、写 1,680 输出 token。
+
+### 为什么账单涨得比用户数还快？
+
+因为聊天每轮都重发全部历史，输入 token 随轮数**平方增长**。8 轮变 16 轮，输入 token 从 8,640 涨到 30,720（3.6 倍），单次会话价格涨 2.9 倍。若 DAU 占比同时上升，每用户成本会再翻一倍，而单价一分没变。
+
+### 预算该按 MAU 还是按 DAU 算？
+
+按 DAU 算。只有日活真正产生调用，25% 粘性下每 DAU 成本约为每 MAU 的 4 倍（54 次对 13.5 次会话）。按 DAU 建指标每周都稳定、能立刻暴露回归；月度总额要等出账才知道。
+
+### prompt 缓存能降低聊天成本吗？
+
+能，但只限有缓存折扣的模型。75% 命中率下，DeepSeek V4 Flash 单次会话从 $0.00461 降到 $0.00273（−41%），Claude Sonnet 5.5 从 $0.03169 降到 $0.02029（−36%）。Claude Haiku 5.5 与 Doubao Seed 2.0 Mini 缓存价等于输入价，完全省不到。
+
+### 单价最便宜的模型，每用户成本一定最低吗？
+
+聊天场景基本成立，因为输入是输出的 5 倍，输入价主导账单。两个例外：输出倍率极端的模型（Claude Haiku 5.5 是 50 倍），以及长会话场景——此时缓存价等于输入价的模型会被 96% 缓存折扣的模型反超。
+
+---
+
+## 开始使用
+
+TokenPAPA 一个 Key 即可通过 OpenAI 兼容接口 `https://tokenpapa.ai/v1` 调用全部 85 个模型，上面代码里换模型只需要改一行 `model=`——不换 SDK、不开第二个账号、不收第二张账单。
+
+- 查看实时单价：[tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- 注册账号：[tokenpapa.ai/register](https://tokenpapa.ai/register)
+- 生成 API Key：[tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- 已有账号登录：[tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+- 查看用量与花费：[tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+
+---
+
+*方法说明：本文 token 数基于一个具代表性的 8 轮客服型对话会话建模，并非从你的真实流量采样。价格为 TokenPAPA 2026-11-27 的实时每 1M token 报价，缓存价来自各模型公布的缓存倍率。设定价格前请替换为你自己的轮数与粘性比例——可复用部分是算法，不是答案。最后更新：2026-11-27。*

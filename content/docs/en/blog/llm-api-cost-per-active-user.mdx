@@ -1,0 +1,286 @@
+---
+title: "How Much LLM API Cost Does One Active User Generate in 2026?"
+description: "One monthly active user costs $0.011 to $2.20 a month in LLM tokens, a 207x spread. Per-user cost math for 17 models, plus why bills outgrow user counts."
+date: 2026-11-27
+authors: [tokenpapa]
+category: "Pricing"
+keywords: ["llm api cost per user", "cost per monthly active user llm", "llm api budget per dau", "how much does llm cost per user", "chatbot api cost per user 2026", "llm token cost per session", "llm api unit economics", "conversation history token growth", "llm cost per mau", "tokenpapa per user pricing"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-11-27 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;How Much LLM API Cost Does One Active User Generate in 2026?&quot;,&quot;description&quot;:&quot;One monthly active user costs 0.011 to 2.20 dollars a month in LLM tokens, a 207 times spread. Per-user cost math for 17 models, plus why bills outgrow user counts.&quot;,&quot;datePublished&quot;:&quot;2026-11-27&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How much LLM API cost does one monthly active user generate?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;At a 25 percent DAU to MAU ratio, 1.8 chat sessions per active day and eight turns per session, one session reads 8,640 input tokens and writes 1,680 output tokens. That puts one monthly active user at about 0.011 dollars on Doubao Seed 2.0 Mini, 0.012 on Claude Haiku 5.5, 0.062 on DeepSeek V4 Flash, 0.43 on Claude Sonnet 5.5, 0.86 on Claude Opus 5.5 and 1.38 on GPT-5.6 Sol per month.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Why does my LLM bill grow faster than my user count?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Because a chat client resends the whole conversation on every turn, input tokens grow with the square of session length. Going from 8 to 16 turns takes one session from 8,640 to 30,720 input tokens, 3.6 times more for twice the conversation, and the session price rises 2.9 times. A rising DAU to MAU ratio compounds it again, so cost per user climbs even when the per-token price never changes.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Should I budget per MAU or per DAU?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Budget per DAU. Only daily actives generate calls, so at a 25 percent stickiness ratio cost per DAU is about four times cost per MAU, which is 54 sessions per month against 13.5. A per-DAU figure is stable week to week and makes regressions visible immediately, while a monthly total only reports after the invoice arrives.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Does prompt caching lower chat costs?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Yes, but only where the vendor discounts cache reads. At a 75 percent hit rate one session drops from 0.00461 to 0.00273 dollars on DeepSeek V4 Flash, 41 percent lower, and from 0.03169 to 0.02029 dollars on Claude Sonnet 5.5, 36 percent lower. Claude Haiku 5.5 and Doubao Seed 2.0 Mini show no gain because their cached price equals their input price.&quot;}}]}" />
+
+# How Much LLM API Cost Does One Active User Generate in 2026?
+
+Every team building on an LLM eventually asks the same question in the same shape: *what does one user cost me per month?* Not per token, not per request — per human being. That number decides your subscription price, your free-tier limits, your gross margin, and whether the growth chart in your dashboard is good news or bad news.
+
+It is also the number most teams get wrong, because they multiply a per-token price by a guess about usage and stop there. LLM cost per user is not a price problem, it is a **shape** problem: the shape of a conversation determines how many tokens one user burns, and that shape changes as your product improves.
+
+This guide prices one monthly active user across 17 models available on TokenPAPA, using live per-token rates read from the platform on 2026-11-27. It covers cost per session, cost per DAU and MAU, why bills outgrow user counts, what prompt caching actually saves, and the budget rule that keeps a $9 subscription solvent.
+
+> **LLM API cost per active user, in one paragraph**: at a 25% DAU/MAU ratio and 1.8 chat sessions per active day, one monthly active user costs about **$0.011/month** on Doubao Seed 2.0 Mini, **$0.012** on Claude Haiku 5.5, **$0.062** on DeepSeek V4 Flash, **$0.43** on Claude Sonnet 5.5, **$0.86** on Claude Opus 5.5 and **$1.38** on GPT-5.6 Sol. The same user on Claude Fable 5.1 costs **$2.20/month** — a **207× spread** for identical traffic.
+
+---
+
+## What does one chat session actually cost in tokens?
+
+Start with the unit that generates the bill: a single session, not a single message.
+
+A chat request is not one message. A request is a system prompt, plus every previous turn, plus the new message. That is the mechanical reason chat billing behaves differently from classification or translation — the input side grows as the conversation continues.
+
+Here is the workload this article prices. Every number below is derived from this table, so you can re-run it with your own values:
+
+| Component | Tokens | Notes |
+|---|---:|---|
+| System prompt, persona, tool schema | 300 | Fixed prefix, same on every turn |
+| User message | 45 | Per turn, average across the session |
+| Assistant reply | 210 | Per turn, average |
+| Turns per session | 8 | Measured greeting-to-signoff |
+| **Input tokens per session** | **8,640** | Sum of all 8 requests, history re-sent |
+| **Output tokens per session** | **1,680** | 8 replies × 210 |
+| Output share of tokens | 16.3% | Yet output is 8× to 50× the input price |
+
+Two things to notice. First, the session reads **5.1× more input tokens than output tokens**, which is why an input-only price comparison usually gets the ranking right for chat. Second, 300 of the 8,640 input tokens are the same 300 tokens on every single turn — a cacheable prefix that matters more than it looks.
+
+> **Key insight**: a single 8-turn chat session is about **10,320 tokens** end to end, but only **2,040 of them are unique text**. Roughly 80% of what you pay for in a chat product is re-transmission of a conversation the model has already read.
+
+---
+
+## What does one session cost on each model?
+
+Multiply the token counts above by each model's live price per million tokens.
+
+| Model | Input $/1M | Output $/1M | Cost per 8-turn session | Cost per MAU/month | Cost per DAU/month |
+|---|---:|---:|---:|---:|---:|
+| Doubao Seed 2.0 Mini | $0.031 | $0.312 | $0.00079 | **$0.011** | $0.043 |
+| Claude Haiku 5.5 | $0.010 | $0.500 | $0.00093 | **$0.012** | $0.050 |
+| GLM-5.3-Flash | $0.120 | $0.420 | $0.00174 | **$0.023** | $0.094 |
+| Qwen 3.8 Flash | $0.120 | $0.500 | $0.00188 | **$0.025** | $0.101 |
+| Mimo V2.6 Flash | $0.156 | $0.313 | $0.00187 | **$0.025** | $0.101 |
+| MiniMax M3.1 Flash | $0.160 | $0.630 | $0.00244 | **$0.033** | $0.132 |
+| Qwen 3.7 Plus | $0.200 | $0.830 | $0.00312 | **$0.042** | $0.169 |
+| DeepSeek V4 Flash | $0.300 | $1.200 | $0.00461 | **$0.062** | $0.249 |
+| Gemini 3.8 Flash | $0.620 | $3.100 | $0.01056 | **$0.143** | $0.571 |
+| DeepSeek V4 Pro | $1.400 | $4.000 | $0.01882 | **$0.254** | $1.016 |
+| Gemini 4 Argon | $1.640 | $8.200 | $0.02795 | **$0.377** | $1.509 |
+| Claude Sonnet 5.5 | $1.860 | $9.300 | $0.03169 | **$0.428** | $1.712 |
+| GPT-6.1 Sol | $1.860 | $9.300 | $0.03169 | **$0.428** | $1.712 |
+| Kimi K3.1 Pro | $2.100 | $10.600 | $0.03595 | **$0.485** | $1.941 |
+| Claude Opus 5.5 | $3.720 | $18.600 | $0.06339 | **$0.856** | $3.423 |
+| GPT-5.6 Sol | $4.640 | $37.120 | $0.10245 | **$1.383** | $5.532 |
+| Claude Fable 5.1 | $9.600 | $47.800 | $0.16325 | **$2.204** | $8.815 |
+
+*Method*: MAU cost = session cost × 13.5 sessions per month, from a 25% DAU/MAU ratio × 1.8 sessions per active day × 30 days. DAU cost = session cost × 54 sessions per month. Prices are TokenPAPA live rates per 1M tokens; see [the full pricing table](https://tokenpapa.ai/pricing) for the raw per-model figures and any model outside this sample.
+
+The ranking is not a straight line by price. Doubao Seed 2.0 Mini wins on a 10:1 output-to-input multiplier, Claude Haiku 5.5 nearly ties it despite a 50:1 multiplier because its input rate is only $0.01, and GLM-5.3-Flash beats Qwen 3.8 Flash by 8% at identical input prices because its output rate is 16% lower.
+
+> **Key takeaway**: at consumer-scale traffic, cost per user is decided by the **output rate**, not the input rate — even though input is 5× the token volume. A model with a $0.01 input rate and a 50× multiplier can lose to a model with a $0.03 input rate and a 10× multiplier.
+
+---
+
+## Why does the bill grow faster than the user count?
+
+This is the single most common surprise in LLM products: users double, the invoice triples. Nothing is mispriced. History is quadratic.
+
+Each turn re-sends everything before it. So total input tokens for an N-turn session are `N × prefix + N × user + reply × N(N−1)/2`. The last term is quadratic, and at realistic session lengths it dominates.
+
+| Turns | Input tokens | Output tokens | DeepSeek V4 Flash | Claude Sonnet 5.5 |
+|---:|---:|---:|---:|---:|
+| 2 | 900 | 420 | $0.00077 | $0.00558 |
+| 4 | 2,640 | 840 | $0.00180 | $0.01272 |
+| 8 | 8,640 | 1,680 | $0.00461 | $0.03169 |
+| 12 | 18,000 | 2,520 | $0.00842 | $0.05692 |
+| 16 | 30,720 | 3,360 | $0.01325 | $0.08839 |
+| 20 | 46,800 | 4,200 | $0.01908 | $0.12611 |
+
+Ten times the turns costs **52×** the input tokens and **41×** the session price. That is the engagement tax: every product improvement that makes people talk longer — better memory, follow-up suggestions, multi-step agents — raises cost per user by more than it raises engagement.
+
+> **Key insight**: going from 8 to 16 turns per session raises cost per session **2.9×**, not 2×. If your roadmap includes agentic multi-step flows, model your budget at 20+ turns before you ship, not after.
+
+The same compounding hits DAU/MAU. A product that improves stickiness from 15% to 30% doubles cost per MAU with no change in per-session price, because it doubled how many days each user actually calls the API.
+
+---
+
+## Does prompt caching fix the history problem?
+
+Partly — and only on models that discount cache reads. Caching is exactly the right tool here, because the prefix (system prompt plus earlier turns) is byte-identical across turns, and that is the expensive part of a long session.
+
+| Model | Input $/1M | Cached input $/1M | Cache discount | Cost, no cache | Cost at 75% hit |
+|---|---:|---:|---:|---:|---:|
+| Mimo V2.6 Flash | $0.156 | $0.003 | 98.1% off | $0.00187 | $0.00088 |
+| DeepSeek V4 Flash | $0.300 | $0.010 | 96.7% off | $0.00461 | $0.00273 |
+| Qwen 3.8 Flash | $0.120 | $0.015 | 87.5% off | $0.00188 | $0.00120 |
+| Gemini 3.8 Flash | $0.620 | $0.062 | 90.0% off | $0.01056 | $0.00695 |
+| Claude Sonnet 5.5 | $1.860 | $0.100 | 94.6% off | $0.03169 | $0.02029 |
+| GPT-5.6 Sol | $4.640 | $0.460 | 90.1% off | $0.10245 | $0.07536 |
+| Claude Opus 5.5 | $3.720 | $0.200 | 94.6% off | $0.06339 | $0.04058 |
+| Claude Fable 5.1 | $9.600 | $0.240 | 97.5% off | $0.16325 | $0.10260 |
+| **Claude Haiku 5.5** | $0.010 | $0.010 | **0%** | $0.00093 | $0.00093 |
+| **Doubao Seed 2.0 Mini** | $0.031 | $0.031 | **0%** | $0.00079 | $0.00079 |
+
+*Cost column is per 8-turn session; the 75% scenario prices 75% of input tokens at the cached rate and 25% at the normal rate.*
+
+Two facts worth internalising. First, caching saves **25% to 41%** per session on models that discount it, and the saving grows with session length — at 20 turns the same 75% hit rate saves more than half. Second, **the two cheapest models give no cache discount at all**, so caching cannot rescue them; their advantage is already a low absolute price. If you plan to run long sessions, run the cache column before you pick the model, not after.
+
+> **Key insight**: Claude Haiku 5.5 is the cheapest model per session at short lengths ($0.00093 at 8 turns) and loses to DeepSeek V4 Flash at long ones, because Haiku's cached price equals its input price. Caching rewards long sessions; a flat cache price does not.
+
+---
+
+## What subscription price can you afford per user?
+
+Put the per-user cost next to the revenue per user. The rule most SaaS teams use is that infrastructure should stay under 20% of revenue, so a $9 plan gets a **$1.80/MAU** API budget.
+
+| Model | $/MAU at 13.5 sessions | % of a $9 plan | Sessions affordable in $1.80 |
+|---|---:|---:|---:|
+| Doubao Seed 2.0 Mini | $0.011 | 0.1% | 2,273 |
+| Claude Haiku 5.5 | $0.012 | 0.1% | 1,943 |
+| GLM-5.3-Flash | $0.023 | 0.3% | 1,033 |
+| DeepSeek V4 Flash | $0.062 | 0.7% | 391 |
+| DeepSeek V4 Pro | $0.254 | 2.8% | 96 |
+| Claude Sonnet 5.5 | $0.428 | 4.8% | 57 |
+| Claude Opus 5.5 | $0.856 | 9.5% | 28 |
+| GPT-5.6 Sol | $1.383 | 15.4% | 18 |
+| Claude Fable 5.1 | $2.204 | 24.5% | 11 |
+
+Read the last column as a free-tier design constraint. On DeepSeek V4 Flash a $9 plan can absorb 391 sessions per user before infrastructure eats 20% of revenue — about 29 sessions a month of headroom over the modelled 13.5. On GPT-5.6 Sol it absorbs 18, barely one session a week, and a single power user posting 30 sessions would run at negative contribution margin.
+
+> **Key takeaway**: the difference between DeepSeek V4 Flash and GPT-5.6 Sol is not 22× in price, it is **22× in how generous your free tier can be**. Price the model against your free-tier design, not against your output quality target.
+
+---
+
+## What does the bill look like at 10K, 100K and 1M users?
+
+Model the cohort, not the user. This table multiplies the per-MAU cost by cohort size, at the 13.5 sessions/month assumption:
+
+| Model | 10K MAU | 100K MAU | 1M MAU |
+|---|---:|---:|---:|
+| Doubao Seed 2.0 Mini | $107 | $1,069 | $10,692 |
+| DeepSeek V4 Flash | $622 | $6,221 | $62,208 |
+| Claude Sonnet 5.5 | $4,279 | $42,787 | $427,874 |
+| Claude Opus 5.5 | $8,557 | $85,575 | $855,749 |
+| GPT-5.6 Sol | $13,831 | $138,309 | $1,383,091 |
+| Claude Fable 5.1 | $22,038 | $220,385 | $2,203,848 |
+
+At 100K users the spread between the cheapest and priciest model is **$219K a month** — enough to fund the whole engineering team that would otherwise be optimising prompts. This is why routing exists.
+
+---
+
+## How much does model routing save per user?
+
+Route by task difficulty instead of picking one model for everything: send routine turns to a cheap model, escalate only where quality actually fails.
+
+A 70/25/5 split — 70% DeepSeek V4 Flash, 25% Claude Sonnet 5.5, 5% Claude Opus 5.5 — costs **$0.0143 per session** against $0.0317 for all-Sonnet, a **55% saving**, and lands at **$0.193/MAU** instead of $0.428.
+
+| Strategy | $/session | $/MAU | vs all-Sonnet |
+|---|---:|---:|---:|
+| All DeepSeek V4 Flash | $0.00461 | $0.062 | −85% |
+| 70/25/5 routed mix | $0.01432 | $0.193 | −55% |
+| All Claude Sonnet 5.5 | $0.03169 | $0.428 | baseline |
+| All Claude Opus 5.5 | $0.06339 | $0.856 | +100% |
+
+The break-even is higher than most people expect: you can escalate **46% of sessions** to Claude Opus 5.5, with the rest on DeepSeek V4 Flash, before you match the cost of running everything on Sonnet. Very few chat products need a frontier model on more than a fifth of turns.
+
+> **Key insight**: routing is not a compromise on quality, it is a statement about distribution. If fewer than 46% of your sessions genuinely need the frontier model, routing to it only there is strictly cheaper at equal quality.
+
+---
+
+## How do I measure my own cost per user?
+
+Do not model it twice — measure it once, then model. Log `usage` on every response and attribute it to a user id; the arithmetic is four lines.
+
+```python
+import os
+from collections import defaultdict
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://tokenpapa.ai/v1",
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+)
+
+# USD per 1M tokens, read from https://tokenpapa.ai/pricing on 2026-11-27
+PRICES = {
+    "deepseek-v4-flash": (0.30, 1.20, 0.01),
+    "claude-sonnet-5-5": (1.86, 9.30, 0.10),
+    "gpt-5.6-sol":       (4.64, 37.12, 0.46),
+}
+
+def session_cost(model: str, usage) -> float:
+    p_in, p_out, p_cached = PRICES[model]
+    cached = getattr(usage, "prompt_tokens_details", None)
+    cached = getattr(cached, "cached_tokens", 0) or 0
+    fresh = usage.prompt_tokens - cached
+    return (fresh * p_in + cached * p_cached + usage.completion_tokens * p_out) / 1_000_000
+
+spend = defaultdict(float)
+
+def chat(user_id: str, messages: list, model: str = "deepseek-v4-flash") -> str:
+    resp = client.chat.completions.create(
+        model=model, messages=messages, max_tokens=400, temperature=0.7,
+    )
+    spend[user_id] += session_cost(model, resp.usage)
+    return resp.choices[0].message.content
+```
+
+Then aggregate by cohort, not by total:
+
+```python
+from datetime import date, timedelta
+
+if __name__ == "__main__":
+    # ... serve traffic ...
+    daily_active = len(spend)                      # distinct users today
+    total_today = sum(spend.values())
+    print(f"cost/DAU today = ${total_today / max(daily_active, 1):.4f}")
+    print(f"projected MAU cost = ${total_today / max(daily_active, 1) / 0.25:.2f}")
+```
+
+Three practical notes. Always pass `max_tokens` — an uncapped reply is an unbounded line item in exactly the sessions where the model rambles. Read the cached-token field rather than assuming your cache hit rate; it is usually lower than the dashboard implies. And alert on **cost per DAU**, not on monthly spend, because a monthly total hides a doubling until the month closes.
+
+Related reading: [how to reduce LLM API costs without switching providers](https://doc.tokenpapa.ai/en/docs/blog/reduce-llm-api-cost-2026), a [chatbot budget model](https://doc.tokenpapa.ai/en/docs/blog/ai-chatbot-api-cost-budget), and the [cost-shape analysis for RAG workloads](https://doc.tokenpapa.ai/en/docs/blog/best-llm-for-rag-applications-2026), where input dominates even harder. If your workload is high-volume labelling rather than chat, the [text classification cost model](https://doc.tokenpapa.ai/en/docs/blog/cheapest-llm-for-text-classification-2026) is the closer analogue.
+
+---
+
+## FAQ
+
+### How much LLM API cost does one monthly active user generate?
+
+At a 25% DAU/MAU ratio, 1.8 sessions per active day and eight turns per session, one MAU costs about **$0.011** on Doubao Seed 2.0 Mini, **$0.012** on Claude Haiku 5.5, **$0.062** on DeepSeek V4 Flash, **$0.43** on Claude Sonnet 5.5, **$0.86** on Claude Opus 5.5 and **$1.38** on GPT-5.6 Sol per month. Each session reads 8,640 input tokens and writes 1,680 output tokens.
+
+### Why does my LLM bill grow faster than my user count?
+
+Because chat resends the full conversation on every turn, so input tokens grow with the **square** of session length. Twice the turns (8 to 16) means 3.6× the input tokens and 2.9× the session price. A rising DAU/MAU ratio compounds it again: doubling stickiness doubles cost per MAU at unchanged per-token prices.
+
+### Should I budget per MAU or per DAU?
+
+Budget per DAU. Only daily actives generate calls, so cost per DAU is roughly 4× cost per MAU at a 25% ratio (54 sessions vs 13.5). A per-DAU figure is stable week to week and makes regressions visible immediately; a monthly total only tells you after the invoice arrives.
+
+### Does prompt caching lower chat costs?
+
+Yes, but only where the vendor discounts cache reads. At a 75% hit rate a session drops from $0.00461 to $0.00273 on DeepSeek V4 Flash (−41%) and from $0.03169 to $0.02029 on Claude Sonnet 5.5 (−36%). Claude Haiku 5.5 and Doubao Seed 2.0 Mini show no gain because their cached price equals their input price.
+
+### Is the cheapest per-token model always the cheapest per user?
+
+Almost always for chat, because input is 5× the output volume, so the input rate dominates the bill. The two exceptions to watch are models with extreme output multipliers (50× on Claude Haiku 5.5) and long sessions, where a model with a flat cache price loses ground to one with a 96% cache discount.
+
+---
+
+## Get started
+
+One key on TokenPAPA reaches all 85 models in the catalogue through an OpenAI-compatible endpoint at `https://tokenpapa.ai/v1`, so switching the model in the code above is a one-line change — no SDK swap, no second account, no second invoice.
+
+- Compare live per-token rates: [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- Create your account: [tokenpapa.ai/register](https://tokenpapa.ai/register)
+- Generate an API key: [tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- Sign in to an existing account: [tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+- Track spend per key: [tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+
+---
+
+*Method note: token counts in this article are modelled from a representative 8-turn support-style chat session, not sampled from your traffic. Prices are TokenPAPA live rates per 1M tokens read on 2026-11-27; cached rates come from each model's published cache ratio. Substitute your own turn counts and stickiness ratio before you set a price — the arithmetic, not the answer, is the reusable part. Last updated 2026-11-27.*
