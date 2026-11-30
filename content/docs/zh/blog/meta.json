@@ -4,6 +4,7 @@
   "icon": "Newspaper",
   "root": true,
   "pages": [
+    "llm-context-window-cost-comparison-2026",
     "gemini-api-alternatives-2026",
     "llm-api-cost-per-active-user",
     "cheapest-llm-for-text-classification-2026",
