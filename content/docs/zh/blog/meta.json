@@ -4,6 +4,7 @@
   "icon": "Newspaper",
   "root": true,
   "pages": [
+    "best-llm-for-meeting-summary-2026",
     "llm-context-window-cost-comparison-2026",
     "gemini-api-alternatives-2026",
     "llm-api-cost-per-active-user",

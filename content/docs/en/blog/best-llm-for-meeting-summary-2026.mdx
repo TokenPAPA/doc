@@ -1,0 +1,267 @@
+---
+title: "Which LLM Is Cheapest for Meeting Summaries in 2026?"
+description: "A one-hour meeting is 13,600 input tokens and 1,200 output. Pricing 20 models: 1,000 meetings cost $0.74 at the floor and $188 at the top."
+date: 2026-12-03
+authors: [tokenpapa]
+category: "Pricing"
+keywords: ["best llm for meeting summaries", "meeting summary api cost", "cheapest llm for meeting notes", "llm summarization cost per meeting", "transcript summarization api", "how many tokens is a one hour meeting", "prompt caching summarization", "ai meeting minutes api pricing", "gpt vs claude meeting summary cost", "llm api pricing per million tokens"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-03 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;Which LLM Is Cheapest for Meeting Summaries in 2026?&quot;,&quot;description&quot;:&quot;A one-hour meeting is 13,600 input tokens and 1,200 output. Pricing 20 models: 1,000 meetings cost 0.74 dollars at the floor and 187.92 dollars at the top.&quot;,&quot;datePublished&quot;:&quot;2026-12-03&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;What is the cheapest LLM for meeting summaries in 2026?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Claude Haiku 5.5 is cheapest at 0.01 dollars per 1M input tokens and 0.50 per 1M output tokens, which works out to 0.74 dollars per 1,000 one-hour meetings at 13,600 input and 1,200 output tokens. It stays cheapest only while the summary is shorter than about 1,519 output tokens; write longer minutes and Doubao Seed 2.0 Mini at 0.031 and 0.312 overtakes it.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How many tokens is a one-hour meeting transcript?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;At a typical speaking pace of 150 words per minute, one hour of audio produces about 9,000 words, which is roughly 13,000 tokens of English transcript. Add a 600 token instruction prefix and one summarization call reads 13,600 input tokens. A three-hour board meeting is about 40,800 input tokens.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Does prompt caching reduce the cost of meeting summarization?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Almost not at all. The transcript is new every time, so 95.6 percent of the input is uncacheable. A 75 percent cache hit on the 600 token instruction prefix cuts the bill by about 2 percent, for example 36.46 to 35.66 dollars per 1,000 meetings on Claude Sonnet 5.5. Prompt caching is close to useless for meeting summaries, unlike codebase or RAG workloads where the same context repeats.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Is a cheap model good enough for meeting notes?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;For most teams yes, because the workload is cheap in absolute terms. At 2,000 one-hour meetings per month, Claude Haiku 5.5 costs 1.47 dollars and Claude Sonnet 5.5 costs 72.91 dollars. The gap is real but small in budget terms, so pick on extraction quality first: build a 200 meeting gold set with the action items and owners labelled, then score candidates on whether they recover every decision and owner.&quot;}}]}" />
+
+# Which LLM Is Cheapest for Meeting Summaries in 2026?
+
+Meeting notes look like a summarization problem, so most teams solve them by picking the cheapest model they have heard of and moving on. The bill then arrives from somewhere else entirely — usually not the summary call.
+
+This guide prices one concrete pipeline stage: you already have a transcript, and you need structured minutes. Twenty chat models are compared on the same workload, using per-token rates read from the TokenPAPA pricing API on 2026-12-03. Transcription itself is upstream of this calculation and is deliberately out of scope; the numbers below cover only the summarization call.
+
+The result is a workload shape unlike RAG or translation: **the input is enormous, the output is small, almost nothing is cacheable, and the ranking is decided by input price almost alone.**
+
+> **Meeting summary cost in one paragraph**: a one-hour meeting is about **13,600 input tokens and 1,200 output tokens**. At those sizes **Claude Haiku 5.5 costs $0.74 per 1,000 meetings**, Doubao Seed 2.0 Mini $0.80, Mimo V2.6 Flash $2.50 and DeepSeek V4.1 Flash $5.52 — against **$36.46** on Claude Sonnet 5.5 and **$187.92** on Claude Fable 5.1. That is a **255× spread** for identical work. Prompt caching returns only **about 2%**, and the follow-up questions your users ask after the meeting cost **3.4×** more than the summary itself.
+
+---
+
+## What does one meeting actually cost to summarize?
+
+Every number in this article derives from one modelled meeting, stated openly so you can substitute your own audit data.
+
+| Workload component | Tokens | Why this value |
+|---|---:|---|
+| Instruction and schema prefix | 600 | System prompt, section template, output format rules |
+| Transcript | 13,000 | 150 words per minute × 60 minutes ≈ 9,000 words at ≈ 1.4 tokens per word |
+| **Total input** | **13,600** | New text every meeting |
+| Structured minutes output | 1,200 | Summary, decisions, action items with owners and dates |
+| **Total per meeting** | **14,800** | Output is **8.1%** of all tokens billed |
+
+One point worth stating plainly, because it drives everything below: the input is **13,600 tokens of text that has never been sent before and will never be sent again**. There is no repeated document, no stable codebase, no shared system prompt large enough to matter. That single fact determines the cost ranking, the cache answer, and the reason output multipliers behave differently here than they do in translation work.
+
+> **Key insight**: a meeting summary is an **input-dominated** workload. 91.9% of the tokens are transcript, so a model's input rate — not its output rate — is what you are actually buying.
+
+---
+
+## Which model is cheapest for meeting summaries?
+
+Twenty chat models from the TokenPAPA catalogue, priced per 1,000 one-hour meetings. The warm column applies a 75% cache hit to the 600-token instruction prefix, which is the only repeatable part of the request.
+
+| Model | Input /1M | Output /1M | Out multiplier | Per 1,000 meetings | Warm (75% prefix hit) |
+|---|---:|---:|---:|---:|---:|
+| Claude Haiku 5.5 | $0.0100 | $0.500 | 50.0× | **$0.74** | $0.74 |
+| Doubao Seed 2.0 Mini | $0.0310 | $0.312 | 10.1× | $0.80 | $0.80 |
+| Doubao Seed 2.0 Lite | $0.0938 | $0.562 | 6.0× | $1.95 | $1.92 |
+| GLM-5.3 Flash | $0.1200 | $0.420 | 3.5× | $2.14 | $2.10 |
+| Qwen3.8 Flash | $0.1200 | $0.500 | 4.2× | $2.23 | $2.18 |
+| Mimo V2.6 Flash | $0.1560 | $0.313 | 2.0× | $2.50 | $2.43 |
+| MiniMax M3.1 Flash | $0.1600 | $0.630 | 3.9× | $2.93 | $2.87 |
+| Qwen3.7 Plus | $0.2000 | $0.830 | 4.2× | $3.72 | $3.64 |
+| DeepSeek V4.1 Flash | $0.3000 | $1.200 | 4.0× | $5.52 | $5.39 |
+| Gemini 3.8 Flash | $0.6200 | $3.100 | 5.0× | $12.15 | $11.90 |
+| Gemini 3.5 Flash | $1.2115 | $1.212 | **1.0×** | $17.93 | $17.44 |
+| GPT-5.6 Luna | $0.9300 | $7.440 | 8.0× | $21.58 | $21.20 |
+| DeepSeek V4 Pro | $1.4000 | $4.000 | 2.9× | $23.84 | $23.23 |
+| Gemini 4 Argon | $1.6400 | $8.200 | 5.0× | $32.14 | $31.44 |
+| Claude Sonnet 5.5 | $1.8600 | $9.300 | 5.0× | $36.46 | $35.66 |
+| GPT-6.1 Sol | $1.8600 | $9.300 | 5.0× | $36.46 | $35.66 |
+| Kimi K3.1 Pro | $2.1000 | $10.600 | 5.1× | $41.28 | $40.43 |
+| Claude Opus 5.5 | $3.7200 | $18.600 | 5.0× | $72.91 | $71.33 |
+| GPT-5.6 Sol | $4.6400 | $37.120 | 8.0× | $107.65 | $105.77 |
+| Claude Fable 5.1 | $9.6000 | $47.800 | 5.0× | $187.92 | $183.71 |
+
+Two things in that table are worth stopping on.
+
+**Claude Haiku 5.5 wins despite the worst output multiplier in the catalogue.** Its output costs 50× its input — $0.50 against $0.01 — which is exactly the pricing shape that loses badly in translation or generation work. Here it does not matter, because output is only 1,200 of 14,800 tokens. Haiku's bill is 81.5% output, yet its absolute rate is so low that no competitor closes the gap on input. This is the clearest illustration of why workload shape decides the winner: the same model that is a poor choice for prose generation is the cheapest choice for minutes.
+
+**Claude Sonnet 5.5 and GPT-6.1 Sol are priced identically and land on the same row.** Both charge $1.86 input and $9.30 output, so cost math cannot separate them — any decision between the two has to be made on output quality, which is a different kind of test.
+
+> **Key insight**: at 1,200 output tokens, the cheapest four models ($0.74 to $2.23) are **16× cheaper** than Claude Sonnet 5.5 and **84× cheaper** than Claude Fable 5.1. Cost cannot be the tiebreaker at the top of that list; it is already near zero.
+
+---
+
+## Why does the output multiplier matter less than in translation?
+
+Because the ratio flips. A translation workload spends 45.7% of its tokens on output, so the output multiplier dominates the invoice. A meeting summary spends 8.1%, so it barely registers.
+
+| Task shape | Output share of tokens | What decides the ranking |
+|---|---:|---|
+| Machine translation | ≈ 46% | Output multiplier (1× to 50× dominates) |
+| Meeting summary | 8.1% | Input rate (multiplier spans only 1× to 50× on a small base) |
+| RAG answer | ≈ 6% | Input rate, with caching on repeated context |
+
+The practical version: if you are choosing a model for *generation*, rank by output price. If you are choosing one for *extraction or summarization of a long document*, rank by input price and treat the multiplier as a rounding error.
+
+There is one place where the multiplier still decides an outcome. **Gemini 3.5 Flash is the only chat model in the catalogue priced at a 1× output multiplier** ($1.2115 on both sides). Its input rate is 4× Haiku's and 4× DeepSeek V4.1 Flash's, which looks disqualifying — but because it charges the same rate on output, it lands at **$17.93 per 1,000 meetings against $36.46 for Claude Sonnet 5.5 and $107.65 for GPT-5.6 Sol**. A flat-rate model beats two 5× and 8× models here purely on the output side. That is the multiplier doing real work, and it is invisible if you only compare input columns.
+
+### Where is the break-even between the two cheapest models?
+
+Haiku and Doubao Seed 2.0 Mini cross over as the summary grows longer. Haiku charges 3.1× more per input token but 1.6× *less* per output token, so the winner depends on how verbose your minutes template is.
+
+| Summary length | Claude Haiku 5.5 | Doubao Seed 2.0 Mini | Cheaper |
+|---|---:|---:|---|
+| Brief, 400 tokens | $0.34 | $0.53 | Haiku |
+| Standard, 1,200 tokens | $0.74 | $0.80 | Haiku |
+| Detailed, 2,500 tokens | $1.39 | $1.20 | Doubao Mini |
+
+The crossover sits at about **1,519 output tokens**. Below it, Haiku wins; above it — detailed minutes with per-speaker attribution, full decision logs and verbatim quotes — Doubao Seed 2.0 Mini pulls ahead. If your template asks for a two-page narrative rather than a table, check which side of that line you are on before defaulting to the cheapest input rate.
+
+Against Mimo V2.6 Flash the crossover is at roughly **10,590 output tokens**, which no realistic meeting template will reach. Mimo is not a cost competitor for this workload despite a 2× multiplier, because its $0.156 input rate is 15.6× Haiku's.
+
+---
+
+## Does prompt caching help meeting summaries?
+
+No — and the measurement is the useful part, because it is the opposite of what developers expect after optimising codebase or RAG workflows.
+
+| Model | Cold per 1,000 | Warm (75% prefix hit) | Saving |
+|---|---:|---:|---:|
+| Claude Haiku 5.5 | $0.74 | $0.74 | 0.0% |
+| Mimo V2.6 Flash | $2.50 | $2.43 | 2.8% |
+| DeepSeek V4.1 Flash | $5.52 | $5.39 | 2.4% |
+| Claude Sonnet 5.5 | $36.46 | $35.66 | 2.2% |
+| GPT-5.6 Sol | $107.65 | $105.77 | 1.8% |
+| Claude Fable 5.1 | $187.92 | $183.71 | 2.2% |
+
+The arithmetic is unforgiving. Only the 600-token instruction prefix can ever be cached, and 600 of 13,600 tokens is **4.4% of the input**. A 75% hit on 4.4% of the request cannot move a bill by more than a couple of percent, no matter how generous the discount rate is.
+
+Note also that **Claude Haiku 5.5 gets a 0% saving** because its cache rate equals its input rate — a cache discount of nothing. On this workload that costs nothing, since there is almost nothing to cache. The same zero-discount detail becomes expensive in RAG systems where 80% of the prompt repeats; that contrast is quantified in [the RAG cost guide](/en/docs/blog/best-llm-for-rag-applications-2026).
+
+> **Key insight**: prompt caching pays for work where the *same* context is re-sent — codebases, long system prompts, retrieved document sets. A meeting transcript is sent exactly once, so the only realistic way to cut cost is to send fewer tokens or use a cheaper input rate.
+
+---
+
+## Where does the bill actually go?
+
+Not into the summary. Into what happens after it.
+
+The summary call is one pass over the transcript. The moment a user asks "what did we decide about the rollout date?" the application typically re-sends the transcript plus the summary as context. Each follow-up is another full pass.
+
+| Component | Input tokens | Output tokens | Cost per 1,000 meetings (Haiku) |
+|---|---:|---:|---:|
+| Summary pass | 13,600 | 1,200 | $0.74 |
+| 5 follow-up questions | 75,000 | 2,000 | $1.75 |
+| **Total** | **88,600** | **3,200** | **$2.49** |
+
+Five follow-ups per meeting multiplies the token count by 6.5× and the bill by **3.4×**; **70% of the total cost comes from the questions, not the notes**. Teams that budget from the summarization step alone under-forecast by roughly 3×.
+
+The fix is not a cheaper model — it is retrieving a 2,000-token slice of the transcript instead of re-sending all 13,000. That returns the follow-up cost to roughly the same order as the summary itself. If you are building chat-over-meeting functionality, this is the single highest-leverage change available, and it is an architecture decision rather than a model decision.
+
+---
+
+## What about three-hour board meetings?
+
+Long sessions scale linearly on input and hit context-window limits, which removes some cheap models from consideration entirely.
+
+At 40,800 input tokens and 2,000 output tokens, per 100 three-hour meetings:
+
+| Model | Per 100 meetings | Note |
+|---|---:|---|
+| Claude Haiku 5.5 | $0.14 | Check the context window before sending |
+| DeepSeek V4.1 Flash | $1.46 | |
+| Claude Sonnet 5.5 | $9.45 | |
+| GPT-5.6 Sol | $26.36 | |
+
+The absolute numbers stay small; the constraint is context length, not price. Before committing to a model for long sessions, confirm its context window comfortably exceeds your worst-case transcript, and have a chunk-and-merge path ready for anything longer. Note that chunking a transcript destroys prefix caching entirely and re-sends the merge prompt, so it costs more than one pass — measure it before assuming it saves money.
+
+---
+
+## How do you keep quality high while cutting cost?
+
+At this workload shape, **price is no longer the binding constraint**. 2,000 one-hour meetings per month cost **$1.47 on Haiku**, $11.04 on DeepSeek V4.1 Flash, $72.91 on Sonnet 5.5 and $215 on GPT-5.6 Sol. The spread between the cheapest and a frontier model is a few hundred dollars a month. That is not enough money to justify shipping worse notes.
+
+So the routing question changes from "what is cheapest" to "what is the cheapest model that gets the decisions and owners right". A three-tier split keeps a quality floor without paying frontier rates for routine standups:
+
+| Tier | Share of meetings | Model | Cost per 1,000 |
+|---|---:|---|---:|
+| Routine standups, status syncs | 80% | Claude Haiku 5.5 | $0.59 |
+| Detailed project reviews | 15% | DeepSeek V4.1 Flash | $0.83 |
+| Escalations, multi-party decisions | 5% | Claude Sonnet 5.5 | $1.82 |
+| **Blended** | 100% | | **$3.24** |
+
+Blended cost is **$3.24 per 1,000 meetings, 91% below** the $36.46 all-Sonnet baseline, while the 5% hardest meetings still reach a frontier model. The cost difference between this split and sending everything to Haiku is $2.50 per thousand meetings — about a quarter of a cent per meeting. Buy the quality.
+
+Four controls that matter more than model choice:
+
+1. **Build a 200-meeting gold set.** Label every decision, owner and date. Score candidates on recall of action items and owner attribution, not on prose quality. A model that writes elegant paragraphs and drops two owners is worse than a blunt one that misses nothing.
+2. **Cap `max_tokens` at your template's real length.** The 400-to-2,500 token table above shows a 4× swing on Haiku; runaway verbosity is a billing bug, not a style choice.
+3. **Ask for structured output, not prose.** Decisions, owners and due dates as JSON fields are cheaper to generate, easier to validate, and catch missing owners programmatically.
+4. **Log tokens per meeting.** Track input tokens against transcript length. A meeting that suddenly reads 40,000 tokens usually means the transcript got duplicated in the prompt, which is the most common silent overspend in this pipeline.
+
+The OpenAI-compatible call looks the same across all twenty models:
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://tokenpapa.ai/v1",
+    api_key="sk-your-key",
+)
+
+SYSTEM = (
+    "You write meeting minutes. Return JSON with keys: summary, decisions, "
+    "action_items (each with owner and due_date), open_questions. "
+    "Never invent an owner; use null when the transcript does not name one."
+)
+
+def summarize(transcript: str, model: str = "claude-haiku-5-5") -> str:
+    resp = client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": transcript},
+        ],
+        max_tokens=1400,
+        temperature=0.2,
+    )
+    usage = resp.usage
+    print(
+        f"{model}: in={usage.prompt_tokens} out={usage.completion_tokens} "
+        f"cached={getattr(usage.prompt_tokens_details, 'cached_tokens', 0)}"
+    )
+    return resp.choices[0].message.content
+```
+
+Switching models is a one-line change to the `model` argument — no other code moves, which is what makes the routing table above practical rather than theoretical.
+
+---
+
+## FAQ
+
+### What is the cheapest LLM for meeting summaries in 2026?
+
+**Claude Haiku 5.5 is cheapest at $0.01 per 1M input tokens and $0.50 per 1M output tokens**, which works out to **$0.74 per 1,000 one-hour meetings** at 13,600 input and 1,200 output tokens. It stays cheapest only while the summary is shorter than about **1,519 output tokens**; write longer minutes and Doubao Seed 2.0 Mini ($0.031/$0.312) overtakes it.
+
+### How many tokens is a one-hour meeting transcript?
+
+At a typical speaking pace of 150 words per minute, one hour of audio produces about **9,000 words**, which is roughly **13,000 tokens** of English transcript. Add a 600-token instruction prefix and one summarization call reads **13,600 input tokens**. A three-hour board meeting is about 40,800 input tokens.
+
+### Does prompt caching reduce the cost of meeting summarization?
+
+**Almost not at all.** The transcript is new every time, so **95.6% of the input is uncacheable**. A 75% cache hit on the 600-token instruction prefix cuts the bill by about **2%** — for example $36.46 to $35.66 per 1,000 meetings on Claude Sonnet 5.5. Prompt caching is close to useless here, unlike codebase or RAG workloads where the same context repeats.
+
+### Is a cheap model good enough for meeting notes?
+
+**For most teams yes, because the workload is cheap in absolute terms.** At 2,000 one-hour meetings per month, Claude Haiku 5.5 costs **$1.47** and Claude Sonnet 5.5 costs **$72.91**. The gap is real but small in budget terms, so pick on extraction quality first: build a 200-meeting gold set with the action items and owners labelled, then score candidates on whether they recover every decision and owner.
+
+---
+
+## Get started with one key, 77 chat models
+
+Every model in the table above is reachable with a single TokenPAPA key on an OpenAI-compatible endpoint — no separate accounts, no per-vendor SDKs, and no code change when you move a meeting from Haiku to Sonnet.
+
+- Create an account: [tokenpapa.ai/register](https://tokenpapa.ai/register)
+- Sign in: [tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+- Get your API key: [tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- Check current per-token rates: [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- Track spend by model: [tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+
+Further reading on this site: [what a 500K-token context actually costs](/en/docs/blog/llm-context-window-cost-comparison-2026), [choosing a model for translation workloads](/en/docs/blog/best-llm-for-translation-2026), [the RAG cost guide](/en/docs/blog/best-llm-for-rag-applications-2026), and [the LLM API pricing cheat sheet](/en/docs/blog/llm-api-pricing-cheat-sheet-2026).
+
+---
+
+*All prices were read from `tokenpapa.ai/api/pricing` on 2026-12-03 and are per 1M tokens unless stated otherwise. Per-meeting costs derive from the workload table above (13,600 input, 1,200 output); substitute your own token counts and summary length before making a routing decision. Model availability and rates change — verify on the pricing page.*
