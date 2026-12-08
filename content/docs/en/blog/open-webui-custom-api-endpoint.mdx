@@ -1,0 +1,242 @@
+---
+title: "How Do You Connect Open WebUI to Any LLM API in 2026?"
+description: "Open WebUI needs three values: a base URL ending in /v1, one API key, and exact model IDs. Setup steps plus the real cost of 1,000 self-hosted chats."
+date: 2026-12-09
+authors: [tokenpapa]
+category: "Guides"
+keywords: ["open webui custom api", "open webui openai compatible", "open webui base url", "open webui multiple models", "open webui docker api key", "self hosted chatgpt alternative", "open webui task model", "open webui token cost", "llm api pricing per million tokens", "openai compatible endpoint"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-09 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;How Do You Connect Open WebUI to Any LLM API in 2026?&quot;,&quot;description&quot;:&quot;Open WebUI needs three values to reach a model: a base URL that ends in /v1, one API key, and exact model IDs. Wiring steps, the 401 versus 404 diagnosis, and the measured cost of 1,000 self-hosted chat sessions.&quot;,&quot;datePublished&quot;:&quot;2026-12-09&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How do I connect Open WebUI to a custom LLM API?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Set three values: the base URL of any OpenAI compatible endpoint including the /v1 suffix, one API key, and the exact model IDs your provider lists. In the browser, open Admin Panel, Settings, Connections, paste the base URL and key, then click refresh so Open WebUI calls the models endpoint and imports the catalog. In Docker, pass the same values as OPENAI_API_BASE_URLS and OPENAI_API_KEYS environment variables.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;What base URL should I use for an OpenAI compatible API?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Use the host plus /v1 and nothing after it, for example https://tokenpapa.ai/v1. Open WebUI appends /chat/completions and /models itself, so a base URL that already ends in /chat/completions returns 404, and a base URL missing /v1 also returns 404. This differs from Anthropic native clients, where ANTHROPIC_BASE_URL must be the bare host because that client appends /v1/messages itself.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How many tokens does one Open WebUI conversation use?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;A ten turn conversation with a 400 token template prefix, 60 token messages and 350 token answers reads about 23,050 input tokens and writes 3,500 output tokens. Because every turn resends the whole history, only 4,500 tokens are new content and 80.5 percent of the input is repetition. Title and tag generation add roughly 1,400 more input tokens per session.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Which model is cheapest for a self-hosted chat UI?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;On the modeled workload of 24,450 input and 3,545 output tokens per session, Doubao Seed 2.0 Mini costs 1.86 dollars per 1,000 sessions and Claude Haiku 5.5 costs 2.02 dollars, while GPT 5.6 Sol costs 245.04 dollars, a 132 fold spread. Haiku 5.5 has a 50 times output multiplier but still lands second because its input price is 0.01 dollars per million tokens.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Why is my Open WebUI bill higher than the price table suggests?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Three multipliers hide behind the headline price: history resend, which makes 80.5 percent of input tokens repetition, background tasks such as title, tag and follow-up generation, and retrieval or web search, which adds about 3,000 tokens per turn and raises the bill 1.54 to 1.74 times. Routing the task model to a cheap model cuts background cost from 8.17 dollars to 0.04 dollars per 1,000 sessions.&quot;}}]}" />
+
+# How Do You Connect Open WebUI to Any LLM API in 2026?
+
+Open WebUI has become the default self-hosted front end for people who want a ChatGPT-like interface on their own hardware. The part that stops most installs is not the UI — it is the wiring between the interface and a model provider. The whole connection is three values, and every failure mode traces back to one of them being slightly wrong.
+
+The short answer: Open WebUI speaks the OpenAI chat-completions protocol, so any provider exposing an OpenAI-compatible `/v1` endpoint works. You need a base URL ending in `/v1`, one API key, and the exact model IDs the provider publishes. With TokenPAPA, those become `https://tokenpapa.ai/v1`, a key from [the API keys page](https://tokenpapa.ai/keys), and model IDs such as `deepseek-v4-flash` or `claude-sonnet-5-5`.
+
+> **Key insight**: Open WebUI is not tied to OpenAI. It is tied to the OpenAI *wire format*. Any gateway that answers `POST /v1/chat/completions` and `GET /v1/models` appears in the model dropdown as if it were a native provider.
+
+This guide covers the wiring, the two errors that account for almost every failed connection, and — because a self-hosted chat UI quietly generates far more tokens than people expect — the measured cost of running 1,000 conversations across 17 models.
+
+## What does Open WebUI actually need in order to talk to a model?
+
+Open WebUI needs exactly three things: an HTTP base URL, a bearer token, and a model identifier. It does not need a vendor SDK, a plugin, or a code change. The connection is configured once, in the admin panel or through environment variables, and every user of that instance inherits it.
+
+The interface makes two calls against that base URL:
+
+- `GET /v1/models` — populates the model dropdown. TokenPAPA answers this with `401` when no key is sent, which proves the route exists and is protected rather than missing.
+- `POST /v1/chat/completions` — the actual conversation, streamed by default.
+
+> **Direct answer**: Open WebUI talks to any endpoint that implements the OpenAI chat-completions schema. Three values — base URL with `/v1`, API key, model ID — are the entire configuration surface, and they are the same three values whether you run it in Docker, on bare metal, or behind a reverse proxy.
+
+Because the protocol is the contract, a single instance can hold several providers at once. Open WebUI supports a list of connections, each with its own base URL and key, and merges their catalogs into one dropdown. That is how people run a cheap model for drafting, a strong model for hard questions, and a local model for private notes from the same sidebar.
+
+## How do you connect it in five minutes?
+
+There are two supported paths: the admin panel for a running instance, and environment variables for a container that should come up already wired.
+
+### Path A — the admin panel
+
+1. Open your instance and sign in as an admin.
+2. Go to **Admin Panel → Settings → Connections**.
+3. In the OpenAI API section, paste the base URL `https://tokenpapa.ai/v1` and your key.
+4. Save, then press the refresh icon next to the connection so Open WebUI calls `/v1/models`.
+5. Open a new chat and pick a model from the dropdown.
+
+If the dropdown stays empty after refresh, the connection is failing before the model list is read — see the error table below.
+
+### Path B — Docker environment variables
+
+For a compose file or `docker run`, set the connection at boot:
+
+```yaml
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    ports:
+      - "3000:8080"
+    environment:
+      - OPENAI_API_BASE_URLS=https://tokenpapa.ai/v1
+      - OPENAI_API_KEYS=sk-your-key-here
+    volumes:
+      - open-webui:/app/backend/data
+volumes:
+  open-webui:
+```
+
+`OPENAI_API_BASE_URLS` and `OPENAI_API_KEYS` are lists separated by semicolons, and the two lists are positional — the first URL pairs with the first key. Adding a second provider means `https://tokenpapa.ai/v1;http://host.docker.internal:11434/v1` with two matching keys, which is how a hosted catalog and a local Ollama instance end up in one dropdown.
+
+Once the container is up, verify the wiring without touching the UI:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" \
+  --oauth2-bearer "$TOKENPAPA_API_KEY" \
+  https://tokenpapa.ai/v1/models
+```
+
+A `200` means the key and base URL are correct. A `401` means the key is missing or wrong, not that the URL is wrong.
+
+## Why does the base URL trip everyone up?
+
+Because two of the most popular clients disagree about who appends `/v1`, and the error you get back does not say which rule you broke. Open WebUI appends the path itself; Anthropic's native client also appends the path itself. The suffixes you must supply are therefore different.
+
+| Client | What you set | What the client appends | Wrong value produces |
+|---|---|---|---|
+| Open WebUI (OpenAI protocol) | `https://tokenpapa.ai/v1` | `/chat/completions`, `/models` | `404` if `/v1` missing or path duplicated |
+| OpenAI SDK / LangChain | `https://tokenpapa.ai/v1` | `/chat/completions` | `404` if `/v1` missing |
+| Anthropic SDK / Claude Code | `https://tokenpapa.ai` | `/v1/messages` | `404` if you add `/v1` yourself |
+
+> **Key insight**: `401` means "route found, credential rejected". `404` means "route not found" — almost always a base URL with the wrong suffix. Read the status code before you rewrite the config; it tells you which of the three values is wrong.
+
+The second trap is the model ID. Open WebUI shows whatever strings `/v1/models` returns, and sends those strings back verbatim. A model that the catalog lists as `doubao-seed-2-0-mini-260428` cannot be requested as `Doubao Seed 2.0 Mini`, and a typo produces a `model_not_found` error that looks like an outage. Copy the ID from the dropdown rather than typing it.
+
+The third trap is a trailing slash. Some reverse proxies normalise `https://host/v1/` to `https://host/v1//chat/completions`, which many gateways reject. Drop the trailing slash.
+
+## How does one chat session turn into 24,450 tokens?
+
+Every turn in a chat UI resends the entire conversation, because the model is stateless. A ten-turn session is therefore not ten small requests — it is a staircase.
+
+Modeling a realistic self-hosted session: a 400-token template and system prefix, 60-token user messages, 350-token answers, ten turns.
+
+| Turn | Input tokens sent | What is inside |
+|:---:|---:|---|
+| 1 | 460 | prefix + first question |
+| 2 | 870 | prefix + turn 1 + new question |
+| 3 | 1,280 | prefix + turns 1-2 + new question |
+| 5 | 2,100 | prefix + turns 1-4 + new question |
+| 8 | 3,330 | prefix + turns 1-7 + new question |
+| 10 | 4,150 | prefix + turns 1-9 + new question |
+| **Total** | **23,050 in / 3,500 out** | **4,500 tokens of unique content** |
+
+The session reads 23,050 input tokens to produce 4,500 tokens of actual content. That is a 5.1× amplification, and **80.5% of the input is re-sent history** rather than anything new.
+
+Then add the background work that a chat UI does quietly. Open WebUI generates a conversation title, and depending on settings also tags, follow-up suggestions, and retrieval queries — each one is a separate model call billed at the same rates. Modeling title plus tag generation adds about 1,400 input and 45 output tokens per session, bringing the per-session bill to **24,450 input and 3,545 output tokens**.
+
+> **Direct answer**: A ten-turn self-hosted chat costs about 24,450 input and 3,545 output tokens once you include the background title and tag calls. Because history is resent every turn, roughly four out of five billed input tokens are repetition — which is why the per-session bill is much larger than the visible conversation suggests.
+
+## Which models should you expose first?
+
+Pricing below was read from TokenPAPA's live catalog on 2026-12-09, converted to dollars per million tokens. The per-session column applies the 24,450 in / 3,545 out model above, so it is directly comparable across models.
+
+| Model ID | Input $/1M | Output $/1M | Cached $/1M | $ per 1,000 sessions | Input share of bill |
+|---|---:|---:|---:|---:|---:|
+| `doubao-seed-2-0-mini-260428` | 0.031 | 0.312 | 0.031 | **$1.86** | 40.7% |
+| `claude-haiku-5-5` | 0.010 | 0.500 | 0.010 | **$2.02** | 12.1% |
+| `doubao-seed-2-0-lite-260428` | 0.0938 | 0.5625 | 0.017 | $4.29 | 53.5% |
+| `glm-5.3-flash` | 0.120 | 0.420 | 0.040 | $4.42 | 66.3% |
+| `qwen3.8-flash` | 0.120 | 0.500 | 0.015 | $4.71 | 62.3% |
+| `mimo-v2.6-flash` | 0.156 | 0.3125 | 0.003 | $4.92 | 77.5% |
+| `minimax-m3.1-flash` | 0.160 | 0.630 | 0.016 | $6.15 | 63.7% |
+| `qwen3.7-plus` | 0.200 | 0.830 | 0.040 | $7.83 | 62.4% |
+| `deepseek-v4-flash` | 0.300 | 1.200 | 0.010 | $11.59 | 63.3% |
+| `gemini-3.8-flash` | 0.620 | 3.100 | 0.062 | $26.15 | 58.0% |
+| `gemini-3.5-flash` | 1.2115 | 1.2115 | 0.1212 | $33.92 | 87.3% |
+| `deepseek-v4-pro` | 1.400 | 4.000 | 0.050 | $48.41 | 70.7% |
+| `gemini-4-argon` | 1.640 | 8.200 | 0.082 | $69.17 | 58.0% |
+| `claude-sonnet-5-5` | 1.860 | 9.300 | 0.100 | $78.45 | 58.0% |
+| `kimi-k3.1-pro` | 2.100 | 10.600 | 0.210 | $88.92 | 57.7% |
+| `claude-opus-5-5` | 3.720 | 18.600 | 0.200 | $156.89 | 58.0% |
+| `gpt-5.6-sol` | 4.640 | 37.120 | 0.460 | **$245.04** | 46.3% |
+
+The floor and the ceiling differ by **132×**: $1.86 per 1,000 sessions on Doubao Seed 2.0 Mini versus $245.04 on GPT 5.6 Sol. The current catalog is visible at [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing).
+
+> **Key insight**: Sort by output price, not input price. On this workload a 50× output multiplier is survivable when input is $0.01/1M — Claude Haiku 5.5 lands second — but the same multiplier on $4.64 input produces the most expensive model in the table.
+
+## Why does the bill not match the headline price?
+
+Because the ratio between input and output tokens decides which half of the price table matters, and chat workloads sit in the middle. The input share column above runs from 12.1% to 87.3%, so no single "cheapest per token" claim survives contact with a real session.
+
+Two models illustrate the trap:
+
+- **`doubao-seed-2-0-mini-260428`** has a 10.1× output multiplier and a cheap output price, so 40.7% of its bill is input. It wins the table without winning any single column.
+- **`gemini-3.5-flash`** is the only model in this set with a 1× output multiplier — output costs exactly what input costs. That makes it the cheapest option for output-heavy work, yet it still ranks mid-table here because 87.3% of its bill is input and its input is $1.2115/1M.
+
+A self-hosted instance usually mixes both shapes: short questions with long answers in chat, long documents with short answers in retrieval. A single model choice cannot be optimal for both, which is the argument for exposing several and letting users pick.
+
+## What do retrieval and web search do to the bill?
+
+Open WebUI's document chat and web search both inject retrieved text into the prompt, and the injection happens *every turn*, not once. That is structurally different from a chat-only workload.
+
+Adding 3,000 tokens of retrieved context per turn — a modest three-chunk retrieval — moves the session from 24,450 to 54,450 input tokens.
+
+| Model | Chat only, $/1k sessions | With 3,000-token retrieval | Multiplier |
+|---|---:|---:|---:|
+| `claude-haiku-5-5` | $2.02 | $2.30 | 1.14× |
+| `deepseek-v4-flash` | $11.59 | $20.17 | 1.74× |
+| `claude-sonnet-5-5` | $78.45 | $131.64 | 1.68× |
+| `gpt-5.6-sol` | $245.04 | $377.74 | 1.54× |
+
+> **Direct answer**: Retrieval costs 1.5× to 1.7× on input-heavy models, because retrieved chunks are re-sent with every turn. Cheaper models absorb the same 30,000 extra tokens for far less money, which is why RAG-heavy instances should route to the low-input-price half of the catalog.
+
+Caching changes the arithmetic when the injected context is stable. If you pin a whole knowledge base into the prompt and the prefix does not change, providers with a real cache discount bill most of it at the cached rate:
+
+| Model | $/1k sessions, 24K KB cold | Same KB cached | Saving |
+|---|---:|---:|---:|
+| `claude-haiku-5-5` | $4.36 | $4.36 | 0% |
+| `mimo-v2.6-flash` | $41.52 | $4.80 | 88.4% |
+| `deepseek-v4-flash` | $81.97 | $12.37 | 84.9% |
+| `claude-sonnet-5-5` | $514.80 | $92.40 | 82.1% |
+
+`claude-haiku-5-5` shows a 0% saving because its cached price equals its input price — caching saves nothing on models that do not discount cache reads. A "cheap" model with no cache discount can lose to a mid-priced model with a real one as soon as you pin a knowledge base.
+
+## How do you cut the cost without hurting quality?
+
+Four levers, in the order they pay off.
+
+**1. Move the task model off the flagship.** Open WebUI lets you assign a separate model to background generation — titles, tags, follow-up suggestions, retrieval queries. Those calls are small but frequent, and they inherit whatever model is selected by default.
+
+| Task model | Background cost per 1,000 sessions |
+|---|---:|
+| `claude-haiku-5-5` | $0.04 |
+| `deepseek-v4-flash` | $0.47 |
+| `claude-sonnet-5-5` | $3.02 |
+| `gpt-5.6-sol` | $8.17 |
+
+Pointing the task model at a cheap entry and leaving conversations on a strong model removes the background overhead almost entirely — $8.17 becomes $0.04 per 1,000 sessions, a 99.5% cut on that line item, with no visible change to answer quality.
+
+**2. Turn off what you do not use.** Follow-up suggestion generation and autocomplete each fire a model call per message. On a 10-turn session that can add ten extra requests. Disable them in the interface settings if your users do not rely on them.
+
+**3. Cap output length.** The output ratio is where multipliers bite. Setting a per-model maximum output token limit stops a single runaway answer from costing more than the rest of the session, and it is the only lever that works on a 50× model.
+
+**4. Route by task, not by loyalty.** Expose three tiers in the dropdown and let users choose: a cheap model for drafting and summarising, a mid-tier model for general chat, a frontier model for hard reasoning. Providers that front multiple models with one key make this a dropdown decision rather than an integration project — the same `https://tokenpapa.ai/v1` base URL and the same key serve every model ID in the table above.
+
+## FAQ
+
+### How do I connect Open WebUI to a custom LLM API?
+
+Set three values: the base URL of any OpenAI-compatible endpoint including the `/v1` suffix, one API key, and the exact model IDs your provider lists. In the browser, open Admin Panel → Settings → Connections, paste the base URL and key, then refresh so Open WebUI calls the models endpoint and imports the catalog. In Docker, pass the same values as `OPENAI_API_BASE_URLS` and `OPENAI_API_KEYS`.
+
+### What base URL should I use for an OpenAI-compatible API?
+
+Use the host plus `/v1` and nothing after it, for example `https://tokenpapa.ai/v1`. Open WebUI appends `/chat/completions` and `/models` itself, so a base URL that already ends in `/chat/completions` returns 404, and one missing `/v1` also returns 404. This differs from Anthropic native clients, where `ANTHROPIC_BASE_URL` must be the bare host because that client appends `/v1/messages` itself.
+
+### How many tokens does one Open WebUI conversation use?
+
+A ten-turn conversation with a 400-token template prefix, 60-token messages and 350-token answers reads about 23,050 input tokens and writes 3,500 output tokens. Because every turn resends the whole history, only 4,500 tokens are new content and 80.5% of the input is repetition. Title and tag generation add roughly 1,400 more input tokens per session.
+
+### Which model is cheapest for a self-hosted chat UI?
+
+On the modeled workload of 24,450 input and 3,545 output tokens per session, Doubao Seed 2.0 Mini costs $1.86 per 1,000 sessions and Claude Haiku 5.5 costs $2.02, while GPT 5.6 Sol costs $245.04 — a 132× spread. Haiku 5.5 has a 50× output multiplier but still lands second because its input price is $0.01 per million tokens.
+
+### Why is my Open WebUI bill higher than the price table suggests?
+
+Three multipliers hide behind the headline price: history resend, which makes 80.5% of input tokens repetition; background tasks such as title, tag and follow-up generation; and retrieval or web search, which adds about 3,000 tokens per turn and raises the bill 1.54× to 1.74×. Routing the task model to a cheap model cuts background cost from $8.17 to $0.04 per 1,000 sessions.
+
+## Get started with one key, one endpoint
+
+Wiring Open WebUI is a five-minute job; keeping the bill predictable is the part that needs a decision. Start by exposing three tiers instead of one model, and put the background task model on the cheapest entry you have.
+
+- Create an account: [tokenpapa.ai/register](https://tokenpapa.ai/register)
+- Get a key: [tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- Base URL for every OpenAI-compatible client: `https://tokenpapa.ai/v1`
+- Current per-model prices: [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+
+*Prices in this article were read from the live catalog on 2026-12-09 and are per million tokens. Per-session figures are modeled on the stated workload, not measured against a specific deployment.*

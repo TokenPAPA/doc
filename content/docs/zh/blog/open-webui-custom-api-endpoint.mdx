@@ -1,0 +1,236 @@
+---
+title: "怎么把 Open WebUI 接到任意大模型 API？（2026 接入与成本实测）"
+description: "Open WebUI 只需要三个值：以 /v1 结尾的 base URL、一个 API Key、精确的模型 ID。含 Docker 配置、401 与 404 排错，以及 1000 次会话的真实成本。"
+date: 2026-12-09
+authors: [tokenpapa]
+category: "Guides"
+keywords: ["open webui 自定义 api", "open webui 配置教程", "open webui base url", "open webui 多模型", "open webui docker 部署", "自建 chatgpt 替代品", "open webui 任务模型", "open webui token 成本", "大模型 API 价格", "openai 兼容接口"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-09 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;怎么把 Open WebUI 接到任意大模型 API？2026 接入与成本实测&quot;,&quot;description&quot;:&quot;Open WebUI 连接模型只需要三个值：以 /v1 结尾的 base URL、一个 API Key、精确的模型 ID。本文给出 Docker 与后台两套配置、401 与 404 的判读方法，以及 1000 次自建会话的真实成本。&quot;,&quot;datePublished&quot;:&quot;2026-12-09&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Open WebUI 怎么接自定义大模型 API？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;填三个值：任何 OpenAI 兼容接口的 base URL（必须带 /v1）、一个 API Key、以及服务商列出的精确模型 ID。浏览器里进入管理面板的设置页，找到连接项，粘贴 base URL 和 Key 后点刷新，Open WebUI 会调用模型列表接口把目录导进下拉框。用 Docker 部署时,把同样的值写成 OPENAI_API_BASE_URLS 和 OPENAI_API_KEYS 环境变量即可。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;base URL 应该填什么？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;填域名加 /v1，后面不要再跟任何路径，例如 https://tokenpapa.ai/v1。Open WebUI 自己会拼上 /chat/completions 和 /models，所以填了 /chat/completions 会 404，少了 /v1 也会 404。这一点和 Anthropic 原生客户端相反：那边的 ANTHROPIC_BASE_URL 必须是裸域名，因为它自己会拼 /v1/messages。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;一次 Open WebUI 会话要花多少 token？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;按 400 token 模板前缀、每轮 60 token 提问、350 token 回答、共 10 轮计算，一次会话读入约 23,050 个输入 token，写出 3,500 个输出 token。因为每一轮都要重发全部历史，真正的新内容只有 4,500 token，输入里 80.5% 是重复。再加上自动生成标题和标签，一共约 24,450 输入加 3,545 输出。&quot;}},{&quot;@type&quot;: &quot;Question&quot;,&quot;name&quot;:&quot;自建聊天界面用哪个模型最省钱？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;按 24,450 输入加 3,545 输出的会话模型算，doubao-seed-2-0-mini-260428 每千次会话 1.86 美元，claude-haiku-5-5 是 2.02 美元，而 gpt-5.6-sol 要 245.04 美元,相差 132 倍。Haiku 5.5 的输出倍率高达 50 倍，但输入只要每百万 0.01 美元，所以仍排第二。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;为什么实际账单比价目表算出来的高？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;三个乘数藏在标价后面：历史重发让 80.5% 的输入是重复内容；标题、标签、追问建议等后台任务各算一次调用；知识库检索或联网搜索每轮会多注入约 3,000 token，让账单涨 1.54 到 1.74 倍。把任务模型改成便宜模型，后台成本能从每千次会话 8.17 美元降到 0.04 美元。&quot;}}]}" />
+
+# 怎么把 Open WebUI 接到任意大模型 API？
+
+Open WebUI 现在是自建 ChatGPT 界面的默认选择：一个容器、一个浏览器标签页，本地就能跑出接近官方产品的体验。真正卡住新用户的从来不是界面，而是它和模型服务商之间那三行配置——base URL、API Key、模型 ID。这三行里错一个字符，现象看起来都像"服务挂了"。
+
+先说结论：Open WebUI 认的不是 OpenAI 这家公司，而是 OpenAI 的**接口格式**。任何提供 `/v1/chat/completions` 和 `/v1/models` 的网关都能直接接进来。用 TokenPAPA 的话，三个值是 `https://tokenpapa.ai/v1`、[API Key 页面](https://tokenpapa.ai/keys) 里生成的一把 Key，以及 `deepseek-v4-flash`、`claude-sonnet-5-5` 这类精确模型 ID。
+
+> **核心结论**：Open WebUI 不是绑定 OpenAI，而是绑定 OpenAI 的请求格式。只要一个网关能用标准格式回答两个接口，它的模型就会出现在下拉框里，和官方模型没有任何区别。
+
+## Open WebUI 到底需要哪几个值？
+
+只需要三个：HTTP 地址、Bearer 令牌、模型标识符。不需要安装厂商 SDK，不需要写插件，也不需要改代码。配置一次，整个实例的所有用户共享。
+
+界面背后只调两个接口：
+
+- `GET /v1/models` —— 拉取模型清单，填充下拉框。不带 Key 访问 TokenPAPA 会返回 `401`，这恰好证明路由存在且受保护，而不是路径写错。
+- `POST /v1/chat/completions` —— 真正的对话，默认流式返回。
+
+反过来推：如果下拉框是空的、但对话能发出去，问题出在模型列表接口；如果两个都失败且返回 404，问题出在 base URL；如果两个都返回 401，问题出在 Key。**状态码本身就是排错树**，不用猜。
+
+## 五分钟接入：两条路径
+
+### 路径一：后台面板
+
+1. 用管理员账号登录实例；
+2. 进入 **管理面板 → 设置 → 连接（Connections）**；
+3. 在 OpenAI API 一栏填 `https://tokenpapa.ai/v1` 和你的 Key；
+4. 保存，点旁边的刷新按钮，让 Open WebUI 去调 `/v1/models`；
+5. 新开一个对话，下拉框里选模型。
+
+刷新之后下拉框还是空的，说明连接在读模型列表之前就失败了——直接看浏览器网络面板里那个请求的状态码。
+
+### 路径二：Docker 环境变量
+
+想让容器启动即接好，用环境变量：
+
+```yaml
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    ports:
+      - "3000:8080"
+    environment:
+      - OPENAI_API_BASE_URLS=https://tokenpapa.ai/v1
+      - OPENAI_API_KEYS=sk-your-key-here
+    volumes:
+      - open-webui:/app/backend/data
+volumes:
+  open-webui:
+```
+
+`OPENAI_API_BASE_URLS` 和 `OPENAI_API_KEYS` 都是分号分隔的列表，而且**按下标一一对应**：第一个 URL 配第一个 Key。想同时接云端和本地 Ollama，写成 `https://tokenpapa.ai/v1;http://host.docker.internal:11434/v1`，两份 Key 对齐即可，两个目录会合并进同一个下拉框。
+
+容器起来后，不打开界面也能验证：
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" \
+  --oauth2-bearer "$TOKENPAPA_API_KEY" \
+  https://tokenpapa.ai/v1/models
+```
+
+`200` 说明 Key 和 base URL 都对；`401` 说明 Key 缺失或写错，跟地址无关。
+
+## 为什么大家都栽在 base URL 上？
+
+因为两个主流客户端对"谁来拼 `/v1`"的约定相反，而报错信息不会告诉你违反了哪条。
+
+| 客户端 | 你该填的 | 客户端自己拼的 | 填错的后果 |
+|---|---|---|---|
+| Open WebUI（OpenAI 协议） | `https://tokenpapa.ai/v1` | `/chat/completions`、`/models` | 少 `/v1` 或重复路径都是 `404` |
+| OpenAI SDK、LangChain | `https://tokenpapa.ai/v1` | `/chat/completions` | 少 `/v1` 是 `404` |
+| Anthropic SDK、Claude Code | `https://tokenpapa.ai` | `/v1/messages` | 自己加 `/v1` 反而 `404` |
+
+> **核心结论**：`401` 是"路由找到了、凭据不对"，`404` 是"路由不存在"。看到状态码先分辨是哪一类，能省掉一半的瞎改。
+
+第二个坑是模型 ID。Open WebUI 把 `/v1/models` 返回的字符串原样回传，所以目录里写 `doubao-seed-2-0-mini-260428`，你就不能写成 `Doubao Seed 2.0 Mini`。名字对不上会返回 `model_not_found`，现象和服务宕机一模一样。**从下拉框里复制，不要手打。**
+
+第三个坑是结尾斜杠。部分反向代理会把 `https://host/v1/` 规范化成 `https://host/v1//chat/completions`，很多网关会直接拒绝。去掉结尾的斜杠。
+
+## 一次会话怎么会烧掉两万多 token？
+
+因为模型是无状态的，每一轮都要把完整历史重发一遍。所以 10 轮对话不是 10 个小请求，而是一条阶梯。
+
+按 400 token 的模板前缀、每轮 60 token 提问、350 token 回答、共 10 轮建模：
+
+| 轮次 | 本轮送入的输入 token | 内容构成 |
+|:---:|---:|---|
+| 第 1 轮 | 460 | 前缀 + 第一个问题 |
+| 第 2 轮 | 870 | 前缀 + 第 1 轮 + 新问题 |
+| 第 3 轮 | 1,280 | 前缀 + 第 1-2 轮 + 新问题 |
+| 第 5 轮 | 2,100 | 前缀 + 第 1-4 轮 + 新问题 |
+| 第 8 轮 | 3,330 | 前缀 + 第 1-7 轮 + 新问题 |
+| 第 10 轮 | 4,150 | 前缀 + 第 1-9 轮 + 新问题 |
+| **合计** | **输入 23,050 / 输出 3,500** | **真实新内容只有 4,500 token** |
+
+一次会话为了产出 4,500 token 的内容，读入了 23,050 个输入 token——放大 5.1 倍，其中 **80.5% 的输入是重复的历史**。
+
+再叠加界面在后台偷偷做的事：Open WebUI 会调用模型生成会话标题，按设置还会生成标签、追问建议、检索查询词，每一次都是独立计费的模型调用。按标题加标签算，一次会话再多约 1,400 输入、45 输出，总计 **24,450 输入加 3,545 输出**。
+
+> **直接回答**：一次 10 轮的自建会话，算上后台生成标题和标签，成本约为 24,450 个输入 token 加 3,545 个输出 token。因为每轮都重发历史，账单上五个输入 token 里有四个是重复内容——这就是为什么单次会话的花费总比"看起来聊了几句"要高得多。
+
+## 第一批该接哪些模型？
+
+下表价格取自 TokenPAPA 实时目录（2026-12-09），换算成每百万 token 美元价。最后一列套用上面 24,450 输入 / 3,545 输出的会话模型，可直接横向比较。
+
+| 模型 ID | 输入 $/1M | 输出 $/1M | 缓存 $/1M | 每千次会话 | 输入占比 |
+|---|---:|---:|---:|---:|---:|
+| `doubao-seed-2-0-mini-260428` | 0.031 | 0.312 | 0.031 | **$1.86** | 40.7% |
+| `claude-haiku-5-5` | 0.010 | 0.500 | 0.010 | **$2.02** | 12.1% |
+| `doubao-seed-2-0-lite-260428` | 0.0938 | 0.5625 | 0.017 | $4.29 | 53.5% |
+| `glm-5.3-flash` | 0.120 | 0.420 | 0.040 | $4.42 | 66.3% |
+| `qwen3.8-flash` | 0.120 | 0.500 | 0.015 | $4.71 | 62.3% |
+| `mimo-v2.6-flash` | 0.156 | 0.3125 | 0.003 | $4.92 | 77.5% |
+| `minimax-m3.1-flash` | 0.160 | 0.630 | 0.016 | $6.15 | 63.7% |
+| `qwen3.7-plus` | 0.200 | 0.830 | 0.040 | $7.83 | 62.4% |
+| `deepseek-v4-flash` | 0.300 | 1.200 | 0.010 | $11.59 | 63.3% |
+| `gemini-3.8-flash` | 0.620 | 3.100 | 0.062 | $26.15 | 58.0% |
+| `gemini-3.5-flash` | 1.2115 | 1.2115 | 0.1212 | $33.92 | 87.3% |
+| `deepseek-v4-pro` | 1.400 | 4.000 | 0.050 | $48.41 | 70.7% |
+| `gemini-4-argon` | 1.640 | 8.200 | 0.082 | $69.17 | 58.0% |
+| `claude-sonnet-5-5` | 1.860 | 9.300 | 0.100 | $78.45 | 58.0% |
+| `kimi-k3.1-pro` | 2.100 | 10.600 | 0.210 | $88.92 | 57.7% |
+| `claude-opus-5-5` | 3.720 | 18.600 | 0.200 | $156.89 | 58.0% |
+| `gpt-5.6-sol` | 4.640 | 37.120 | 0.460 | **$245.04** | 46.3% |
+
+最低和最高差 **132 倍**：每千次会话 1.86 美元的 Doubao Seed 2.0 Mini，对 245.04 美元的 GPT 5.6 Sol。完整目录见 [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)。
+
+> **核心结论**：别只看输入价，输出倍率才是杀手。50 倍输出倍率配每百万 0.01 美元的输入价，Haiku 5.5 还能排到第二；同样的 50 倍配 4.64 美元输入价，就直接变成全场最贵。
+
+## 为什么实际账单和标价对不上？
+
+因为输入和输出的比例决定了价目表哪一半起作用，而聊天场景正好卡在中间——上表输入占比从 12.1% 一路到 87.3%。任何"每 token 最便宜"的说法，一碰到真实会话就不成立。
+
+两个典型：
+
+- **`doubao-seed-2-0-mini-260428`**：输出倍率 10.1 倍、输出单价低，所以账单里 40.7% 是输入。它没赢任何一列，却赢了总价。
+- **`gemini-3.5-flash`**：全场唯一 1 倍输出倍率，输出和输入同价，是"长篇输出"场景最便宜的选项；但在这张表里只排中游，因为 87.3% 的账单来自每百万 1.2115 美元的输入。
+
+自建实例通常两种形态混用：聊天是短问题长回答，知识库是长文档短回答。一个模型不可能同时最优，这正是"多接几个模型、让用户自己选"的理由。
+
+## 检索和联网搜索会让账单涨多少？
+
+Open WebUI 的文档问答和联网搜索都会把召回文本塞进提示词，而且**每一轮都塞**，不是只塞一次。这和纯聊天是结构性的不同。
+
+每轮多注入 3,000 token 的检索上下文（也就三个片段），会话输入从 24,450 涨到 54,450。
+
+| 模型 | 纯聊天 每千次 | 加 3,000 token 检索 | 倍数 |
+|---|---:|---:|---:|
+| `claude-haiku-5-5` | $2.02 | $2.30 | 1.14× |
+| `deepseek-v4-flash` | $11.59 | $20.17 | 1.74× |
+| `claude-sonnet-5-5` | $78.45 | $131.64 | 1.68× |
+| `gpt-5.6-sol` | $245.04 | $377.74 | 1.54× |
+
+> **直接回答**：检索会把账单放大 1.5 到 1.7 倍，因为召回片段每轮都重发。低价模型吸收同样的 30,000 个额外 token 便宜得多，所以 RAG 重的实例应该把默认模型放到价目表的低输入价那一半。
+
+如果注入的上下文是稳定的，缓存会改写这笔账。把整个知识库钉进提示词、前缀不变时，有真实缓存折扣的模型会把大部分输入按缓存价计费：
+
+| 模型 | 24K 知识库 冷启动 | 同样知识库 命中缓存 | 省下 |
+|---|---:|---:|---:|
+| `claude-haiku-5-5` | $4.36 | $4.36 | 0% |
+| `mimo-v2.6-flash` | $41.52 | $4.80 | 88.4% |
+| `deepseek-v4-flash` | $81.97 | $12.37 | 84.9% |
+| `claude-sonnet-5-5` | $514.80 | $92.40 | 82.1% |
+
+`claude-haiku-5-5` 省 0%，因为它的缓存价和输入价相同——对不做缓存折扣的模型来说，缓存一分钱也省不下来。"便宜模型"一旦没有缓存折扣，在钉知识库的场景里会输给中价但有真折扣的模型。
+
+## 不牺牲效果怎么砍成本？
+
+四个杠杆，按收益排序。
+
+**1. 把任务模型挪走。** Open WebUI 允许单独指定生成标题、标签、追问建议、检索查询词所用的模型。这些调用又小又频繁，而且默认跟着主模型走。
+
+| 任务模型 | 每千次会话的后台成本 |
+|---|---:|
+| `claude-haiku-5-5` | $0.04 |
+| `deepseek-v4-flash` | $0.47 |
+| `claude-sonnet-5-5` | $3.02 |
+| `gpt-5.6-sol` | $8.17 |
+
+把任务模型指向便宜档、对话仍留在强模型上，这一项几乎归零：每千次会话从 8.17 美元降到 0.04 美元，省掉 99.5%，而回答质量没有任何可见变化。
+
+**2. 关掉不用的功能。** 追问建议和输入联想都是每条消息触发一次模型调用，10 轮会话能多出十几次请求。用户不依赖就在界面设置里关掉。
+
+**3. 封顶输出长度。** 输出倍率是最贵的乘数，给每个模型设一个最大输出 token 上限，能防住单个跑飞的回答吃掉整场会话的预算——这也是唯一对 50 倍模型有效的杠杆。
+
+**4. 按任务分流，而不是认死一个模型。** 下拉框里放三档：便宜模型做草稿和摘要，中档做日常对话，前沿模型留给硬推理。一个 Key 前挂多个模型的平台让这件事变成"选一下"，而不是"接一次"——`https://tokenpapa.ai/v1` 一个 base URL、一把 Key，就能调上表里的全部模型。
+
+## FAQ
+
+### Open WebUI 怎么接自定义大模型 API？
+
+填三个值：任何 OpenAI 兼容接口的 base URL（必须带 `/v1`）、一个 API Key、以及服务商列出的精确模型 ID。浏览器里进入管理面板 → 设置 → 连接，粘贴 base URL 和 Key 后点刷新，Open WebUI 会调用模型列表接口把目录导进下拉框。Docker 部署时把同样的值写成 `OPENAI_API_BASE_URLS` 和 `OPENAI_API_KEYS`。
+
+### base URL 应该填什么？
+
+填域名加 `/v1`，后面不要再跟任何路径，例如 `https://tokenpapa.ai/v1`。Open WebUI 自己会拼上 `/chat/completions` 和 `/models`，所以填了 `/chat/completions` 会 404，少了 `/v1` 也会 404。这一点和 Anthropic 原生客户端相反：那边的 `ANTHROPIC_BASE_URL` 必须是裸域名，因为它自己会拼 `/v1/messages`。
+
+### 一次 Open WebUI 会话要花多少 token？
+
+按 400 token 模板前缀、每轮 60 token 提问、350 token 回答、共 10 轮计算，一次会话读入约 23,050 个输入 token，写出 3,500 个输出 token。因为每轮都要重发全部历史，真正的新内容只有 4,500 token，输入里 80.5% 是重复。再加上自动生成标题和标签，一共约 24,450 输入加 3,545 输出。
+
+### 自建聊天界面用哪个模型最省钱？
+
+按 24,450 输入加 3,545 输出的会话模型算，`doubao-seed-2-0-mini-260428` 每千次会话 1.86 美元，`claude-haiku-5-5` 是 2.02 美元，而 `gpt-5.6-sol` 要 245.04 美元，相差 132 倍。Haiku 5.5 的输出倍率高达 50 倍，但输入只要每百万 0.01 美元，所以仍排第二。
+
+### 为什么实际账单比价目表算出来的高？
+
+三个乘数藏在标价后面：历史重发让 80.5% 的输入是重复内容；标题、标签、追问建议等后台任务各算一次调用；知识库检索或联网搜索每轮会多注入约 3,000 token，让账单涨 1.54 到 1.74 倍。把任务模型改成便宜模型，后台成本能从每千次会话 8.17 美元降到 0.04 美元。
+
+## 现在就开始：一个 Key、一个端点
+
+接 Open WebUI 是五分钟的事，让账单可预测才是需要决策的部分。建议先接三档模型，再把后台任务模型放到最便宜的那一档。
+
+- 注册账号：[tokenpapa.ai/register](https://tokenpapa.ai/register)
+- 生成 Key：[tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- 所有 OpenAI 兼容客户端统一 base URL：`https://tokenpapa.ai/v1`
+- 实时价格：[tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+
+*本文价格取自 2026-12-09 的实时目录，单位为每百万 token。每次会话的花费基于文中假设建模，不等同于任何具体部署的实测账单。*

@@ -4,6 +4,8 @@
   "icon": "Newspaper",
   "root": true,
   "pages": [
+    "open-webui-custom-api-endpoint",
+    "best-llm-for-customer-support-bot-2026",
     "best-llm-for-meeting-summary-2026",
     "llm-context-window-cost-comparison-2026",
     "gemini-api-alternatives-2026",

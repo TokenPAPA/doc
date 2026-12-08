@@ -1,0 +1,211 @@
+---
+title: "2026 年客服机器人该用哪个大模型？一条工单的真实 API 成本"
+description: "一条客服工单约 3.36 万输入 + 900 输出 Token。21 个模型横评：1000 条工单最低 $0.79、最高 $309，并推导出「缓存全量知识库」与「RAG 检索」的精确分界线。"
+date: 2026-12-05
+authors: [tokenpapa]
+category: "Pricing"
+keywords: ["客服机器人 大模型", "客服 AI 成本", "最便宜的聊天模型", "客服机器人 api 价格", "prompt 缓存 客服", "全量文档缓存 与 rag 对比", "每条工单 llm 成本", "ai 客服 api 价格", "多轮对话 api 成本", "大模型 api 每百万 token 价格"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-05 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;2026 年客服机器人该用哪个大模型？一条工单的真实 API 成本&quot;,&quot;description&quot;:&quot;一条客服工单约 3.36 万输入加 900 输出 Token。21 个模型横评：1000 条工单最低 0.79 美元、最高 309.42 美元，且最便宜的模型会随架构切换而改变。&quot;,&quot;datePublished&quot;:&quot;2026-12-05&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;2026 年客服机器人最该用哪个大模型？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;没有唯一答案，因为最便宜的模型取决于你怎么喂知识库。按每轮检索 4800 Token 算，Claude Haiku 5.5 最便宜，1000 条工单 0.79 美元。若把 2.4 万 Token 的完整知识库缓存进提示词，最便宜的是 Mimo V2.6 Flash，1000 条 1.20 美元，而 Haiku 升到 1.69 美元，因为它对缓存读取按原价计费。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;一次客服对话要消耗多少 Token？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;五轮客服对话约 33600 输入 Token、900 输出 Token。每轮包含 1200 Token 的政策提示词、4800 Token 的检索文档、用户消息和递增的历史，所以输入从 6120 涨到 7320。若改成把 2.4 万 Token 知识库整段缓存，同一场对话的输入变成 123600 Token。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;prompt 缓存能降低客服机器人成本吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;能，前提是该模型真的有缓存折扣，且被缓存的前缀完全稳定。DeepSeek V4 Flash 缓存 2.4 万 Token 知识库后，1000 条工单从 38.16 美元降到 3.36 美元，降幅 91 百分比。Claude Haiku 5.5 与 Doubao Seed 2.0 Mini 的缓存折扣为 0，缓存不但省钱还要为长提示词付全价。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;缓存全量知识库和 RAG 检索哪个更便宜？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;当文档大小小于「每轮检索 Token 数除以缓存比例」时，全量缓存更便宜。以每轮检索 4800 Token 计算，缓存比例 0.10 的模型分界线约 4.8 万 Token，Claude Sonnet 5.5 约 8.9 万 Token，DeepSeek V4 Flash 约 14.4 万 Token。文档超过这条线，检索重新更便宜。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;每月 2 万条客服工单要花多少钱？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;每月 15.72 美元到 6188.40 美元，差距 394 倍。检索架构下 Claude Haiku 5.5 是地板 15.72 美元，Claude Fable 5 是天花板 6188.40 美元。缓存架构下 Mimo V2.6 Flash 为 24.06 美元，DeepSeek V4 Flash 为 67.20 美元，Claude Sonnet 5.5 为 541.32 美元。&quot;}}]}" />
+
+# 2026 年客服机器人该用哪个大模型？一条工单的真实 API 成本
+
+客服机器人不是单一负载，而是"一个政策文档 + 五轮对话"的复合体。真正决定账单的，往往不是选哪个模型，而是一个更早的架构决策：**每轮检索四段文档，还是把整个知识库塞进提示词并缓存它？**
+
+这一个选择会重排整张价格表。按 2026-12-05 从 TokenPAPA 定价接口读取的单价，对同一套五轮客服会话计价：检索架构下最便宜的是 **Claude Haiku 5.5，1000 条工单 $0.79**；一旦改成缓存 2.4 万 Token 的完整知识库，**Mimo V2.6 Flash 降到 $1.20**，而 Haiku 反而升到 $1.69——因为它对缓存读取按原价计费。
+
+两种架构都合理。下面用 21 个对话模型分别跑一遍，推导出"全量缓存优于检索"的精确文档尺寸，再给出一条能省 57% 账单的分级路由方案。
+
+> **一段话结论**：五轮客服会话约 **33600 输入 Token + 900 输出 Token**。检索架构下 1000 条工单，Claude Haiku 5.5 **$0.79**、Doubao Seed 2.0 Mini **$1.32**、DeepSeek V4 Flash **$9.42**、Claude Fable 5 **$309.42**，相差 **392 倍**。换成缓存全量知识库，地板变成 Mimo V2.6 Flash 的 **$1.20**，无缓存折扣的 Haiku 翻倍。每月 2 万条工单，月账单区间 **$15.72 至 $6188.40**。
+
+---
+
+## 一条客服工单到底消耗多少 Token？
+
+所有数字都来自下面这一套模型化会话，参数公开，方便你换成自己的真实审计数据。
+
+| 组成部分 | Token | 说明 |
+|---|---:|---|
+| 系统提示词、语气规范、退款政策 | 1200 | 对所有客户都一样，可缓存 |
+| 检索到的文档片段 | 4800 | 检索架构：每问 top-k 片段 |
+| 当前客户消息 | 120 | 一两句话加订单号 |
+| 历史轮次（回复 + 下一问） | 每轮 300 | 180 Token 回复 + 120 Token 追问 |
+| **输入合计（5 轮）** | **33600** | 从 6120 递增到 7320 |
+| **输出合计（5 轮）** | **900** | 每轮 180 Token |
+
+这个形状有两个关键性质：**输出只占 2.5%**，所以对便宜模型几乎不影响排名、对贵模型却是主力成本；**检索架构下可缓存比例只有 17.9%**，因为 4800 Token 的文档块每问都变——这正是"缓存"这个通常有效的优化在客服检索机器人身上几乎失效的原因。
+
+## 各模型 1000 条工单要多少钱？
+
+单价为每百万 Token，取自 `tokenpapa.ai/api/pricing`（2026-12-05）。工单成本按上表 5 轮会话计算，检索列假设 1200 Token 政策前缀已命中缓存。
+
+| 模型 | 输入 $/1M | 输出 $/1M | 缓存折扣 | 检索 $/1000 工单 | 2.4 万文档缓存 $/1000 工单 | 缓存÷检索 |
+|---|---:|---:|---:|---:|---:|---:|
+| Claude Haiku 5.5 | 0.0100 | 0.5000 | 0% | **0.79** | 1.69 | 2.15× |
+| Doubao Seed 2.0 Mini | 0.0310 | 0.3120 | 0% | **1.32** | 4.11 | 3.11× |
+| Doubao Seed 2.0 Lite | 0.0938 | 0.5625 | 81.9% | 3.20 | **2.88** | 0.90× |
+| Qwen3.8 Flash | 0.1200 | 0.5000 | 87.5% | 3.85 | **2.68** | 0.70× |
+| GLM-5.3 Flash | 0.1200 | 0.4200 | 66.7% | 3.93 | 5.61 | 1.43× |
+| 混元 3 | 0.1400 | 0.5800 | 75.0% | 4.60 | 5.23 | 1.14× |
+| Mimo V2.6 Flash | 0.1560 | 0.3125 | 98.1% | 4.60 | **1.20** | 0.26× |
+| MiniMax M3.1 Flash | 0.1600 | 0.6300 | 90.0% | 5.08 | 3.06 | 0.60× |
+| Qwen3.7 Plus | 0.2000 | 0.8300 | 80.0% | 6.51 | 6.27 | 0.96× |
+| DeepSeek V4 Flash | 0.3000 | 1.2000 | 96.7% | 9.42 | **3.36** | 0.36× |
+| Gemini 3.8 Flash | 0.6200 | 3.1000 | 90.0% | 20.27 | 12.46 | 0.61× |
+| GPT-5.6 Luna | 0.9300 | 7.4400 | 90.0% | 32.92 | 21.20 | 0.64× |
+| Gemini 3.5 Flash | 1.2115 | 1.2115 | 90.0% | 35.25 | 20.00 | 0.57× |
+| DeepSeek V4 Pro | 1.4000 | 4.0000 | 96.4% | 42.54 | 14.64 | 0.34× |
+| Gemini 4 Argon | 1.6400 | 8.2000 | 95.0% | 53.14 | 23.12 | 0.44× |
+| Claude Sonnet 5.5 | 1.8600 | 9.3000 | 94.6% | 60.31 | 27.07 | 0.45× |
+| GPT-6.1 Sol | 1.8600 | 9.3000 | 94.6% | 60.31 | 27.07 | 0.45× |
+| Kimi K3.1 Pro | 2.1000 | 10.6000 | 90.0% | 68.76 | 42.30 | 0.62× |
+| Claude Opus 5.5 | 3.7200 | 18.6000 | 94.6% | 120.61 | 54.13 | 0.45× |
+| GPT-5.6 Sol | 4.6400 | 37.1200 | 90.1% | 164.23 | 105.31 | 0.64× |
+| Claude Fable 5 | 9.6000 | 47.8000 | 97.5% | 309.42 | 106.38 | 0.34× |
+
+先看最后一列：**小于 1.00 就代表"缓存全量文档"比"检索片段"更便宜**，尽管那场会话要读 123600 Token，是检索的 3.7 倍。21 个模型里有 13 个低于 1.00；Haiku 和 Doubao Mini 则远高于 1.00。
+
+## 为什么换个架构，最便宜的模型就变了？
+
+因为缓存不是处处免费。`/api/pricing` 为每个模型给出缓存比例（cache ratio），折扣等于 1 减该比例。Mimo V2.6 Flash 的比例是 **0.019**，缓存价只有原价的 1.9%，即 98.1% 折扣；Claude Haiku 5.5 的比例是 **1.0**，缓存价与原价相同；Doubao Seed 2.0 Mini 的比例是 **0**，平台按原价计费。后两者读 123600 Token 就付 123600 Token 的全价。
+
+于是出现一条可以直接引用的分界线：
+
+> **盈亏平衡公式**：当文档大小小于「每轮检索 Token 数 ÷ 缓存比例」时，全量缓存更便宜。以 4800 Token 检索预算算，无折扣模型是 **4800 Token**，比例 0.10 的模型（Gemini 3.8 Flash、MiniMax M3.1 Flash、GPT-5.6 Luna）约 **48000 Token**，Claude Sonnet 5.5 与 GPT-6.1 Sol 约 **89280 Token**，DeepSeek V4 Flash **144000 Token**，Mimo V2.6 Flash **249600 Token**。
+
+所以"客服机器人最便宜的模型"有两个正确答案：
+
+- **检索架构（每问 4800 Token）**：Claude Haiku 5.5 每条工单 $0.79，其次 Doubao Seed 2.0 Mini $1.32。
+- **缓存全量文档（2.4 万 Token 知识库）**：Mimo V2.6 Flash $1.20，其次 Qwen3.8 Flash $2.68、Doubao Seed 2.0 Lite $2.88。
+
+Doubao Seed 2.0 Mini 从第二便宜掉到第六：输出便宜在"写 900 Token"时是优势，在"读 123600 Token"时毫无意义。
+
+## prompt 缓存在客服场景能省多少？
+
+能省 91% 的输入成本，但只发生在真正对缓存单独定价的模型上，而且被缓存的那段必须完全稳定。
+
+| 模型 | 缓存比例 | 缓存价 / 原价 | 2.4 万文档冷启动 | 命中缓存 | 节省 |
+|---|---:|---:|---:|---:|---:|
+| Mimo V2.6 Flash | 0.019 | 1.9% | 19.56 | **1.20** | 93.9% |
+| Claude Fable 5 | 0.025 | 2.5% | 1229.58 | 106.38 | 91.3% |
+| DeepSeek V4 Flash | 0.033 | 3.3% | 38.16 | **3.36** | 91.2% |
+| Claude Sonnet 5.5 | 0.054 | 5.4% | 238.27 | 27.07 | 88.6% |
+| Gemini 3.8 Flash | 0.100 | 10.0% | 79.42 | 12.46 | 84.3% |
+| Qwen3.8 Flash | 0.125 | 12.5% | 15.28 | 2.68 | 82.4% |
+| Claude Haiku 5.5 | 1.000 | 100% | 1.69 | 1.69 | 0% |
+| Doubao Seed 2.0 Mini | 0.000 | 100% | 4.11 | 4.11 | 0% |
+
+三点实务结论：
+
+1. **前缀够大时，缓存折扣比单价更值钱。** DeepSeek V4 Flash 的输入单价是 Haiku 的 30 倍（$0.30 对 $0.01），但在 2.4 万 Token 缓存文档下每条工单反而便宜 2.0 倍，因为 97% 的输入按 3.3% 计价。
+2. **被缓存的块必须逐字节一致。** 把时间戳、客户名、订单详情写进缓存前缀，每次请求都会失效，折扣消失，你还得为 123600 Token 的长提示词付全价。
+3. **检索架构下缓存几乎无用。** 只有 17.9% 的 Token 稳定，即便 98% 折扣也只省 16.6%——真实，但称不上策略。
+
+作为对照：[会议纪要场景](/zh/docs/blog/best-llm-for-meeting-summary-2026)里 95% 以上输入是全新转写文本，缓存只省约 2%。客服机器人处在光谱的另一端，同一模型在两个场景里排名可以完全不同。
+
+## 按意图分级路由，能省多少？
+
+真实客服流量并不均匀：多数是 FAQ 级问题，15%-25% 需要判断力（退款、投诉、政策例外）。在缓存架构下按意图分流：
+
+| 层级 | 占比 | 模型 | $/1000 工单 |
+|---|---:|---|---:|
+| FAQ、订单状态 | 72% | DeepSeek V4 Flash | 3.36 |
+| 退款、政策例外 | 22% | Claude Sonnet 5.5 | 27.07 |
+| 投诉、升级处理 | 6% | Claude Opus 5.5 | 54.13 |
+| **混合** | **100%** |  | **11.62** |
+
+混合成本 **$11.62 / 1000 工单**，比全量 Sonnet（$27.07）低 **57.1%**，是全量 Flash（$3.36）的 3.46 倍。每月 2 万工单，就是 **$232** 对比全量 Sonnet 的 **$541**。
+
+三个模型共用同一套 API 形状，路由只是查表：
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+    base_url="https://tokenpapa.ai/v1",
+)
+
+ROUTE = {"faq": "deepseek-v4-flash", "refund": "claude-sonnet-5-5", "escalation": "claude-opus-5-5"}
+
+def reply(intent, kb, history):
+    resp = client.chat.completions.create(
+        model=ROUTE[intent],
+        messages=[{"role": "system", "content": kb}, *history],  # 稳定前缀放最前
+        max_tokens=300,
+        temperature=0.3,
+    )
+    return resp.choices[0].message.content
+```
+
+两条规则让缓存真正命中：**稳定前缀永远放最前**，且绝不把请求级数据插进前缀；**逐条记录 `usage.prompt_tokens_details.cached_tokens`**，如果这个数一直是 0 而模型本身有缓存折扣，说明前缀在变，你在按 30 倍价付费。
+
+## 换模型时哪些地方会坏？
+
+Chat Completions 的接口形状是统一的，功能集不是。切流量前先验三件事：
+
+- **分词器差异。** 同一句客户消息在不同厂商是不同 Token 数，按单价推算的账单只是估算，请用自己的真实会话测。
+- **参数名。** 推理系模型更严格。我们测 [GPT-6.1 Sol 与 GPT-6 Astra](/zh/docs/blog/gpt-6-1-sol-vs-gpt-6-astra-2026) 时，两者对 `max_tokens` 和任何非默认 `temperature` 都直接返回 `400`，前者要改用 `max_completion_tokens`。在 DeepSeek V4 Flash 上能跑的盲切，到那边会挂。
+- **结构化输出与工具调用。** 如果机器人要调退款接口或输出严格 JSON，请用自己的 schema 逐个模型验证 `tools`、`response_format` 和流式用量返回。
+
+每个模型留半天做这份清单，仍比维护四套厂商 SDK、四个账期便宜——这才是团队把服务收敛到一个 OpenAI 兼容端点的真实原因。
+
+## 常见问题
+
+### 2026 年客服机器人最该用哪个大模型？
+
+**没有唯一答案，因为最便宜的模型取决于你怎么喂知识库。** 按每轮检索 4800 Token 算，**Claude Haiku 5.5 最便宜，1000 条工单 $0.79**。若把 2.4 万 Token 的完整知识库缓存进提示词，最便宜的是 **Mimo V2.6 Flash，$1.20**，而 Haiku 升到 $1.69，因为它对缓存读取按原价计费。
+
+### 一次客服对话要消耗多少 Token？
+
+五轮客服对话约 **33600 输入 Token、900 输出 Token**。每轮包含 1200 Token 政策提示词、4800 Token 检索文档、用户消息和递增历史，所以输入从 6120 涨到 7320。若改成把 2.4 万 Token 知识库整段缓存，同一场对话的输入变成 **123600 Token**。
+
+### prompt 缓存能降低客服机器人成本吗？
+
+**能，前提是该模型真有缓存折扣，且被缓存的前缀完全稳定。** DeepSeek V4 Flash 缓存 2.4 万 Token 知识库后，1000 条工单从 **$38.16 降到 $3.36**，降幅 91%。Claude Haiku 5.5 与 Doubao Seed 2.0 Mini 的缓存折扣为 0，缓存不但不省钱，还要为长提示词付全价。
+
+### 缓存全量知识库和 RAG 检索哪个更便宜？
+
+**当文档大小小于「每轮检索 Token 数 ÷ 缓存比例」时，全量缓存更便宜。** 以每轮检索 4800 Token 计算，缓存比例 0.10 的模型分界线约 **48000 Token**，Claude Sonnet 5.5（0.054）约 **89280 Token**，DeepSeek V4 Flash 约 **144000 Token**。文档超过这条线，检索重新更便宜。
+
+### 每月 2 万条客服工单要花多少钱？
+
+**每月 $15.72 到 $6188.40，差距 394 倍。** 检索架构下 Claude Haiku 5.5 是地板 **$15.72**，Claude Fable 5 是天花板 **$6188.40**。缓存架构下 Mimo V2.6 Flash **$24.06**、DeepSeek V4 Flash **$67.20**、Claude Sonnet 5.5 **$541.32**。
+
+---
+
+## 一个 Key、一个 OpenAI 兼容端点就能开始
+
+上表所有模型都可以用同一个 TokenPAPA Key 在 OpenAI 兼容端点上调用——一个账号、一张账单，把某一层流量从 Flash 换成 Sonnet 只需改一行 model 参数。
+
+- 注册：[tokenpapa.ai/register](https://tokenpapa.ai/register)
+- 登录：[tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+- 获取 API Key：[tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- 查看实时单价：[tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- 按模型看花费：[tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+
+```bash
+curl https://tokenpapa.ai/v1/chat/completions \
+  --oauth2-bearer "$TOKENPAPA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "deepseek-v4-flash",
+    "messages": [{"role": "user", "content": "我的订单 88213 到哪了？"}],
+    "max_tokens": 300
+  }'
+```
+
+延伸阅读：[RAG 成本指南](/zh/docs/blog/best-llm-for-rag-applications-2026)、[每个活跃用户的 API 成本](/zh/docs/blog/llm-api-cost-per-active-user)、[大模型 API 价格速查表](/zh/docs/blog/llm-api-pricing-cheat-sheet-2026)、[上下文窗口长度如何改变账单](/zh/docs/blog/llm-context-window-cost-comparison-2026)。
+
+---
+
+*本文单价均于 2026-12-05 读取自 `tokenpapa.ai/api/pricing`，单位为每百万 Token。工单成本基于上表负载（五轮共 33600 输入、900 输出；缓存文档变体为 123600 输入）。缓存比例即平台公布的「缓存读取价 ÷ 输入价」，比例为 0 或 1.0 时缓存读取按原价计费。模型与价格会变动，路由生产流量前请在定价页复核。*

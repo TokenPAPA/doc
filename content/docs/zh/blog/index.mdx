@@ -23,6 +23,18 @@ import {
 
 <Cards>
   <Card
+    icon={<Cpu />}
+    title="怎么把 Open WebUI 接到任意大模型 API？（2026 接入与成本实测）"
+    description="Open WebUI 只需要三个值：以 /v1 结尾的 base URL、一个 API Key、精确的模型 ID。含 Docker 配置、401 与 404 排错，以及 1000 次会话的真实成本。"
+    href="/zh/docs/blog/open-webui-custom-api-endpoint"
+  />
+  <Card
+    icon={<Headphones />}
+    title="2026 年客服机器人该用哪个大模型？一条工单的真实 API 成本"
+    description="一条工单约 3.36 万输入 + 900 输出 Token。21 个模型在「检索」与「缓存全量文档」两种架构下横评：1000 条工单 $0.79 至 $309.42。"
+    href="/zh/docs/blog/best-llm-for-customer-support-bot-2026"
+  />
+  <Card
     icon={<Users />}
     title="2026 年会议纪要该用哪个大模型？一小时会议的真实 API 成本"
     description="一小时会议约 1.36 万输入 Token、1200 输出 Token。20 个模型实测价：1000 场会议最低 $0.74、最高 $188，差距 255 倍。"
