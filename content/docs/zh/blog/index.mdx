@@ -23,6 +23,18 @@ import {
 
 <Cards>
   <Card
+    icon={<Sparkles />}
+    title="Hy4 Flash、MiniMax-M4、GLM-5.4、Qwen4-Max 实测横评：三个会踩坑的地方"
+    description="四个模型都能读图、调工具、双接口全通。但一个不支持 json_schema，一个关不掉思考，两个在 max_tokens 偏小时返回空正文。"
+    href="/zh/docs/blog/hy4-flash-minimax-m4-glm-5-4-qwen4-max-tested"
+  />
+  <Card
+    icon={<DollarSign />}
+    title="2026 年 OpenAI API 有哪些替代方案？12 个选项按成本排序"
+    description="四条迁移路线、12 个 OpenAI 兼容模型的实时价格：同样 10 万次请求，$24.92 到 $4,788，相差 192 倍。"
+    href="/zh/docs/blog/openai-api-alternatives-2026"
+  />
+  <Card
     icon={<Cpu />}
     title="怎么把 Open WebUI 接到任意大模型 API？（2026 接入与成本实测）"
     description="Open WebUI 只需要三个值：以 /v1 结尾的 base URL、一个 API Key、精确的模型 ID。含 Docker 配置、401 与 404 排错，以及 1000 次会话的真实成本。"

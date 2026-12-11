@@ -1,0 +1,230 @@
+---
+title: "Hy4 Flash vs MiniMax-M4 vs GLM-5.4 vs Qwen4-Max: Tested Side by Side"
+description: "All four new Chinese models read images, call tools, and answer on both the OpenAI and Anthropic APIs. But one ignores json_schema, one refuses to stop thinking, and two return empty content when max_tokens is small."
+date: 2026-12-02
+authors: [tokenpapa]
+category: "Comparison"
+keywords: ["hy4-flash", "minimax-m4", "glm-5.4", "qwen4-max", "chinese llm models 2026", "qwen4 max api", "glm 5.4 thinking control", "minimax m4 structured output", "anthropic compatible api china", "llm capability comparison december 2026"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-02 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;Hy4 Flash vs MiniMax-M4 vs GLM-5.4 vs Qwen4-Max: Tested Side by Side&quot;,&quot;description&quot;:&quot;All four new Chinese models read images, call tools and answer on both the OpenAI and Anthropic APIs. One ignores json_schema, one refuses to stop thinking, and two return empty content when max_tokens is small.&quot;,&quot;datePublished&quot;:&quot;2026-12-02&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Do all four new Chinese models support image input?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Yes. hy4-flash, minimax-m4, glm-5.4 and qwen4-max were each given the same slide image and asked to read the text on it. All four returned the correct wording, including model names printed in small type.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Which of the four supports strict JSON schema output?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Three of them. hy4-flash, glm-5.4 and qwen4-max returned valid JSON matching a strict schema with additionalProperties false. minimax-m4 ignored response_format and answered in markdown bullets instead, so its output has to be parsed and validated defensively.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Can thinking be turned off on these models?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Not on glm-5.4. Passing reasoning_effort none returns HTTP 400 with the message Model does not support disabling thinking. Please use low, high, or max. On qwen4-max the same request fails inside the gateway with a bad_response_body parse error. Budget for reasoning tokens instead of trying to remove them.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Why does a new model return an empty message?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Because reasoning tokens are billed inside max_tokens. At max_tokens 32, hy4-flash spent all 32 completion tokens on reasoning and returned an empty string with finish_reason stop, and glm-5.4 did the same at 31 of 32. A budget of 300 to 1000 tokens removes the problem.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Can these models be called with the Anthropic SDK?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Yes. All four answered on the native messages endpoint with anthropic-version 2023-06-01 and returned message objects with a text content block, in addition to the OpenAI compatible chat completions endpoint. One key covers both request shapes.&quot;}}]}" />
+
+# Hy4 Flash vs MiniMax-M4 vs GLM-5.4 vs Qwen4-Max: Tested Side by Side
+
+Four Chinese frontier models landed on TokenPAPA on the same day: `hy4-flash`, `minimax-m4`, `glm-5.4` and `qwen4-max`. Every one of them claims multimodal understanding, tool use and deep reasoning, and at the level of a press release they are hard to tell apart.
+
+So instead of repeating the announcements, I ran the same five probes against all four through one API key and recorded what came back. The results separate them cleanly — and three of the differences will break code that was written for a chat model.
+
+> **Short answer**: all four read images, call tools, and answer on both the OpenAI-compatible and the Anthropic-native endpoint. The differences that matter are elsewhere — `minimax-m4` ignores `json_schema`, `glm-5.4` refuses to run with thinking disabled, `hy4-flash` and `glm-5.4` return an empty message when `max_tokens` is small, and every model ID is lowercase.
+
+---
+
+## What was tested
+
+Each model received identical prompts, identical parameters and the same image. No vendor benchmarks, no leaderboard scores — only what the API returns.
+
+| Probe | Request |
+|---|---|
+| Image reading | One slide image, asked to transcribe the text on it |
+| Tool calling | `get_weather` schema, `tool_choice: auto`, asked about a city |
+| Structured output | `response_format: json_schema`, `strict: true`, four required fields |
+| Anthropic endpoint | Same prompt sent to `/v1/messages` with `anthropic-version: 2023-06-01` |
+| Thinking control | `reasoning_effort` set to `low`, `high`, `max` and `none` |
+
+## The capability matrix
+
+| Capability | `hy4-flash` | `minimax-m4` | `glm-5.4` | `qwen4-max` |
+|---|---|---|---|---|
+| Reads image text | ✅ correct | ✅ correct | ✅ correct | ✅ correct |
+| Tool call, correct arguments | ✅ | ✅ | ✅ | ✅ |
+| Strict `json_schema` output | ✅ valid JSON | ❌ markdown instead | ✅ valid JSON | ✅ valid JSON |
+| Anthropic `/v1/messages` | ✅ | ✅ | ✅ | ✅ |
+| Thinking on by default | ✅ | ✅ | ✅ | ✅ |
+| `reasoning_effort: low` / `high` | accepted | accepted, no effect | ✅ 2 vs 6 reasoning tokens | ✅ accepted |
+| `reasoning_effort: max` | ✅ 45 reasoning tokens | accepted, 0 tokens | ✅ 24 reasoning tokens | ✅ 15 reasoning tokens |
+| `reasoning_effort: none` | not tested | not tested | ❌ HTTP 400 | ❌ gateway parse error |
+| Empty content at `max_tokens: 32` | ❌ yes | no | ❌ yes | no |
+
+Two rows deserve explanation, because both are new failure modes rather than new features.
+
+## Pitfall 1: reasoning tokens are billed inside `max_tokens`
+
+The first surprise showed up in the smoke test. Sending `max_tokens: 32` and the prompt `Reply with exactly: OK` produced this on two of the four models:
+
+```json
+{
+  "choices": [{ "message": { "content": "" }, "finish_reason": "stop" }],
+  "usage": {
+    "completion_tokens": 32,
+    "completion_tokens_details": { "reasoning_tokens": 32 }
+  }
+}
+```
+
+`hy4-flash` spent **32 of 32** completion tokens thinking and returned an empty string. `glm-5.4` spent **31 of 32** and returned the same. Both reported `finish_reason: "stop"`, so nothing in the response signals an error — a naive client stores an empty answer and moves on. `minimax-m4` (13 reasoning tokens) and `qwen4-max` (10) answered within the same budget.
+
+The fix is not a flag, it is arithmetic: reasoning and visible text draw from the same pool. Give the request room for both.
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://api.tokenpapa.ai/v1",
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+)
+
+resp = client.chat.completions.create(
+    model="hy4-flash",
+    messages=[{"role": "user", "content": "Summarise this changelog in two lines."}],
+    max_tokens=1000,  # not 32 — reasoning is charged here too
+)
+msg = resp.choices[0].message
+if not (msg.content or "").strip():
+    raise RuntimeError(
+        f"empty content, reasoning_tokens="
+        f"{resp.usage.completion_tokens_details.reasoning_tokens}"
+    )
+```
+
+Treating an empty `content` as a hard failure, instead of a valid answer, is the cheapest guard you can add.
+
+## Pitfall 2: `glm-5.4` cannot stop thinking
+
+GLM-5.4 exposes thinking-depth control, and it works: on the same arithmetic prompt, `low` produced 2 reasoning tokens and `high` produced 6. But it is a throttle, not a switch. Asking for `none` returns HTTP 400 verbatim:
+
+```json
+{
+  "error": {
+    "message": "Model does not support disabling thinking. Please use low, high, or max.",
+    "type": "invalid_request_error",
+    "code": "400005"
+  }
+}
+```
+
+`qwen4-max` fails differently on the same input — the gateway returns `bad_response_body` with `json: cannot unmarshal array into Go struct field ... usage.completion_tokens_details`, which is a parsing problem on our side, not the model's. Either way, the lesson is the same: on this generation, plan for reasoning tokens rather than trying to remove them. Use `low` when you need latency, and keep the token budget generous.
+
+## Pitfall 3: `minimax-m4` ignores `response_format`
+
+Three of the four honoured a strict schema and returned exactly four fields. `minimax-m4` returned this instead, with HTTP 200 and `finish_reason: stop`:
+
+```
+- **Name:** Zhang Wei
+- **Age:** 32
+- **Employer:** Alibaba
+- **Location:** Hangzhou
+```
+
+If a pipeline feeds that into `json.loads`, it raises. On MiniMax-M4, either parse defensively or add a repair step:
+
+```python
+import json, re
+
+def parse_json_or_repair(text: str) -> dict:
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    # minimax-m4 path: pull "**Key:** value" bullets out of markdown
+    pairs = re.findall(r"\*\*(.+?):\*\*\s*(.+)", text)
+    return {k.strip().lower(): v.strip() for k, v in pairs}
+```
+
+## Pitfall 4: the model IDs are lowercase
+
+`Hy4-Flash`, `MiniMax-M4`, `GLM-5.4` and `Qwen4-Max` all return `model_not_found` with the message `分组 default 下模型 ... 无可用渠道（distributor）`. The IDs that work are exactly:
+
+```
+hy4-flash
+minimax-m4
+glm-5.4
+qwen4-max
+```
+
+Copy them from `GET /v1/models` rather than from a press release.
+
+## Both API shapes work — including the Anthropic one
+
+The announcements mention Anthropic compatibility for Qwen4-Max specifically. In testing, **all four** answered on the native endpoint, which matters if you are running Claude Code or the Anthropic SDK and want to swap the backing model:
+
+```python
+import os, anthropic
+
+client = anthropic.Anthropic(
+    base_url="https://api.tokenpapa.ai",
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+)
+
+resp = client.messages.create(
+    model="glm-5.4",
+    max_tokens=1000,
+    messages=[{"role": "user", "content": "Read this image and list the text."}],
+)
+print(resp.content[0].text)
+```
+
+The same key works with `openai` and `anthropic` clients — no separate account, no separate billing line.
+
+## Picking between them
+
+| If your workload is… | Reach for | Because | Watch out for |
+|---|---|---|---|
+| High-volume triage, extraction, agent steps | `hy4-flash` | vision, tools and strict JSON all passed on the first try | empty content when `max_tokens` is small |
+| The hardest reasoning in the pipeline | `minimax-m4` | answered concisely and exposes a reasoning trace | no `json_schema` support |
+| Multimodal work with a latency dial | `glm-5.4` | `low` and `high` measurably change thinking depth | thinking cannot be disabled |
+| Widest capability surface in one model | `qwen4-max` | image reading, tools, strict JSON, both endpoints | lowercase ID, and `none` trips a gateway parse error |
+
+A practical pattern for agent workflows: run `hy4-flash` for the many cheap steps, and route the step that failed twice to `minimax-m4` or `qwen4-max`. Because the request shape is identical across all four, that routing is a one-line model swap rather than a second integration.
+
+---
+
+## FAQ
+
+### Do all four support image input?
+
+Yes. Each was given the same slide image and asked to transcribe the text on it. All four returned the correct wording, including model names set in small type — the image-reading capability is not a differentiator between them.
+
+### Which one supports strict JSON schema output?
+
+`hy4-flash`, `glm-5.4` and `qwen4-max` returned valid JSON that matched a strict schema with `additionalProperties: false`. `minimax-m4` ignored `response_format` and replied in markdown bullets, so its output needs validation and repair.
+
+### Can thinking be disabled?
+
+Not on `glm-5.4`: `reasoning_effort: "none"` returns HTTP 400 with `Model does not support disabling thinking. Please use low, high, or max.` On `qwen4-max` the same value fails with a gateway `bad_response_body` parse error. Size the token budget for reasoning instead.
+
+### Why is the response content empty?
+
+Because reasoning tokens count against `max_tokens`. At `max_tokens: 32`, `hy4-flash` used all 32 tokens on reasoning and returned an empty string with `finish_reason: "stop"`; `glm-5.4` used 31 of 32. Budget 300–1000 tokens and treat empty content as an error.
+
+### Do these models work with the Anthropic SDK?
+
+Yes — all four answered on `/v1/messages` with `anthropic-version: 2023-06-01` and returned a message object with a text block, in addition to the OpenAI-compatible `/v1/chat/completions` endpoint.
+
+### What is not covered here?
+
+This test measures API behaviour, not model quality. Parameter counts and context-window figures quoted in the launch posts were not independently verified, no benchmark suite was run, and no price comparison is included — the goal was to find the behaviours that break integrations, which benchmarks do not show.
+
+---
+
+## Get started
+
+All four models are reachable with a single OpenAI-compatible key:
+
+- Create an account at [tokenpapa.ai/register](https://tokenpapa.ai/register) — registration is free
+- Grab a key at [tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- See the full model list at [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- Track usage and switch models at [tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+
+Related reading: [Claude 5.5 pricing compared across the family](/en/docs/blog/claude-5-5-pricing-comparison-2026), [GPT-6.1 Sol vs GPT-6 Astra](/en/docs/blog/gpt-6-1-sol-vs-gpt-6-astra), and [which model to use for RAG](/en/docs/blog/best-llm-for-rag-applications-2026).
+
+---
+
+*Every result above was produced on 2026-12-02 through `api.tokenpapa.ai` with the model IDs as written. Behaviour can change between snapshots; re-run the probes before depending on any of it.*

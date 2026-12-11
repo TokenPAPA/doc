@@ -1,0 +1,230 @@
+---
+title: "Hy4 Flash、MiniMax-M4、GLM-5.4、Qwen4-Max 实测横评：三个会踩坑的地方"
+description: "四个新国产模型都能读图、调工具、同时兼容 OpenAI 与 Anthropic 接口。但一个不支持 json_schema，一个关不掉思考，两个在 max_tokens 给小的时候返回空正文。"
+date: 2026-12-02
+authors: [tokenpapa]
+category: "Comparison"
+keywords: ["hy4-flash", "minimax-m4", "glm-5.4", "qwen4-max", "2026 国产大模型", "qwen4 max API", "GLM-5.4 思考长度控制", "MiniMax-M4 结构化输出", "国产模型 Anthropic 兼容", "大模型能力实测对比"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-02 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;Hy4 Flash、MiniMax-M4、GLM-5.4、Qwen4-Max 实测横评：三个会踩坑的地方&quot;,&quot;description&quot;:&quot;四个新国产模型都能读图、调工具、同时兼容 OpenAI 与 Anthropic 接口。但一个不支持 json_schema，一个关不掉思考，两个在 max_tokens 给小的时候返回空正文。&quot;,&quot;datePublished&quot;:&quot;2026-12-02&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;这四个新模型都支持图片输入吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;都支持。四个模型收到同一张幻灯片图片，要求读出上面的文字，全部返回了正确内容，包括字号很小的模型名称。读图能力不是它们之间的差异点。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;哪个模型支持严格 JSON Schema 输出？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;hy4-flash、glm-5.4、qwen4-max 三个都返回了符合 strict schema 且 additionalProperties 为 false 的合法 JSON。minimax-m4 忽略了 response_format，改用 markdown 列表回答，需要额外解析和校验。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;这些模型可以关掉思考吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;glm-5.4 不行。传 reasoning_effort 为 none 会返回 HTTP 400，报错原文是 Model does not support disabling thinking. Please use low, high, or max.。qwen4-max 传同样的值会在网关侧触发 bad_response_body 解析错误。正确做法是按思考 token 预留预算，而不是试图关掉它。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;为什么模型返回了空正文？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;因为思考 token 也算在 max_tokens 里。max_tokens 设为 32 时，hy4-flash 把 32 个 token 全用在思考上，正文返回空字符串，finish_reason 仍是 stop；glm-5.4 用了 32 个中的 31 个。把预算放到 300 到 1000 即可避免。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;这些模型可以用 Anthropic SDK 调用吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;可以。四个模型在 /v1/messages 原生接口上都返回了 message 对象和 text 内容块，同时 OpenAI 兼容的 /v1/chat/completions 也正常。同一把 Key 覆盖两种请求格式。&quot;}}]}" />
+
+# Hy4 Flash、MiniMax-M4、GLM-5.4、Qwen4-Max 实测横评：三个会踩坑的地方
+
+四个国产前沿模型同一天上了 TokenPAPA：`hy4-flash`、`minimax-m4`、`glm-5.4`、`qwen4-max`。它们的发布文案几乎一样——多模态理解、工具调用、深度思考，只看宣传稿根本分不出差别。
+
+所以我没有复述发布会，而是用同一把 Key、同一组提示、同一张图，对四个模型跑了五轮探针，记录真实返回。结果把它们分得很清楚，其中三处差异会直接弄坏按聊天模型写的代码。
+
+> **一句话结论**：四个都能读图、都能调工具、OpenAI 兼容接口和 Anthropic 原生接口都通。真正的差异在别处——`minimax-m4` 不支持 `json_schema`，`glm-5.4` 关不掉思考，`hy4-flash` 和 `glm-5.4` 在 `max_tokens` 偏小时返回空正文，另外所有模型 ID 都是小写。
+
+---
+
+## 测了什么
+
+四个模型收到的提示、参数、图片完全相同。没有引用任何厂商跑分，只记录接口返回。
+
+| 探针 | 请求 |
+|---|---|
+| 读图 | 一张幻灯片图片，要求读出上面的文字 |
+| 工具调用 | `get_weather` schema，`tool_choice: auto`，问某城市天气 |
+| 结构化输出 | `response_format: json_schema`，`strict: true`，四个必填字段 |
+| Anthropic 接口 | 同一提示发到 `/v1/messages`，带 `anthropic-version: 2023-06-01` |
+| 思考控制 | `reasoning_effort` 依次设为 `low`、`high`、`max`、`none` |
+
+## 能力矩阵
+
+| 能力 | `hy4-flash` | `minimax-m4` | `glm-5.4` | `qwen4-max` |
+|---|---|---|---|---|
+| 读出图片文字 | ✅ 正确 | ✅ 正确 | ✅ 正确 | ✅ 正确 |
+| 工具调用、参数正确 | ✅ | ✅ | ✅ | ✅ |
+| 严格 `json_schema` 输出 | ✅ 合法 JSON | ❌ 返回 markdown | ✅ 合法 JSON | ✅ 合法 JSON |
+| Anthropic `/v1/messages` | ✅ | ✅ | ✅ | ✅ |
+| 默认开启思考 | ✅ | ✅ | ✅ | ✅ |
+| `reasoning_effort` 取 `low` / `high` | 接受 | 接受但无效果 | ✅ 思考 2 vs 6 token | ✅ 接受 |
+| `reasoning_effort` 取 `max` | ✅ 思考 45 token | 接受，0 token | ✅ 思考 24 token | ✅ 思考 15 token |
+| `reasoning_effort` 取 `none` | 未测 | 未测 | ❌ HTTP 400 | ❌ 网关解析错误 |
+| `max_tokens: 32` 时正文为空 | ❌ 是 | 否 | ❌ 是 | 否 |
+
+下面两行需要展开解释，因为它们不是新功能，而是新的失败方式。
+
+## 坑一：思考 token 也算在 `max_tokens` 里
+
+第一次冒烟测试就撞上了。`max_tokens: 32` 配上一句 `Reply with exactly: OK`，四个模型里有两个返回了这个：
+
+```json
+{
+  "choices": [{ "message": { "content": "" }, "finish_reason": "stop" }],
+  "usage": {
+    "completion_tokens": 32,
+    "completion_tokens_details": { "reasoning_tokens": 32 }
+  }
+}
+```
+
+`hy4-flash` 把 **32 个 token 全花在思考上**，正文是空字符串。`glm-5.4` 花了 **32 个中的 31 个**，结果一样。两者都返回 `finish_reason: "stop"`，响应里没有任何错误信号——不加判断的客户端会把空答案存下来继续跑。同一预算下，`minimax-m4`（思考 13 token）和 `qwen4-max`（思考 10 token）都正常答了。
+
+这不是靠某个开关能解决的，是算术问题：思考和正文从同一个池子里取。请求要给两者都留出空间。
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://api.tokenpapa.ai/v1",
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+)
+
+resp = client.chat.completions.create(
+    model="hy4-flash",
+    messages=[{"role": "user", "content": "用两句话总结这份更新日志。"}],
+    max_tokens=1000,  # 不要用 32 —— 思考也走这个额度
+)
+msg = resp.choices[0].message
+if not (msg.content or "").strip():
+    raise RuntimeError(
+        f"正文为空，reasoning_tokens="
+        f"{resp.usage.completion_tokens_details.reasoning_tokens}"
+    )
+```
+
+把「空正文」当成硬失败而不是合法答案，是最便宜的一道保险。
+
+## 坑二：`glm-5.4` 关不掉思考
+
+GLM-5.4 提供了思考长度控制，而且确实生效：同一道算术题，`low` 只花 2 个思考 token，`high` 花 6 个。但它是油门，不是开关。传 `none` 会返回 HTTP 400，报错原文：
+
+```json
+{
+  "error": {
+    "message": "Model does not support disabling thinking. Please use low, high, or max.",
+    "type": "invalid_request_error",
+    "code": "400005"
+  }
+}
+```
+
+`qwen4-max` 在同样输入下失败得不一样——网关返回 `bad_response_body`，内容为 `json: cannot unmarshal array into Go struct field ... usage.completion_tokens_details`。这是我们这边的解析问题，不是模型的问题。但结论一致：这一代模型要按「带思考」来做预算，别想着关掉。要压延迟就传 `low`，同时把 token 预算留足。
+
+## 坑三：`minimax-m4` 忽略 `response_format`
+
+四个模型里三个老老实实返回了四个字段的 JSON。`minimax-m4` 返回的是这个，HTTP 200、`finish_reason: stop`：
+
+```
+- **Name:** Zhang Wei
+- **Age:** 32
+- **Employer:** Alibaba
+- **Location:** Hangzhou
+```
+
+直接把这段喂给 `json.loads` 会抛异常。用 MiniMax-M4 要么防御性解析，要么加一步修复：
+
+```python
+import json, re
+
+def parse_json_or_repair(text: str) -> dict:
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    # minimax-m4 路径：从 markdown 的「**键：** 值」里捞
+    pairs = re.findall(r"\*\*(.+?):\*\*\s*(.+)", text)
+    return {k.strip().lower(): v.strip() for k, v in pairs}
+```
+
+## 坑四：模型 ID 全是小写
+
+写成 `Hy4-Flash`、`MiniMax-M4`、`GLM-5.4`、`Qwen4-Max` 都会返回 `model_not_found`，报错是 `分组 default 下模型 ... 无可用渠道（distributor）`。能用的 ID 就是这四个：
+
+```
+hy4-flash
+minimax-m4
+glm-5.4
+qwen4-max
+```
+
+从 `GET /v1/models` 里复制，别从发布稿里抄。
+
+## 两种接口都通，包括 Anthropic 那种
+
+发布文案里只有 Qwen4-Max 提到 Anthropic 兼容。实测下来**四个全部**能在原生接口上回答——如果你在跑 Claude Code 或 Anthropic SDK，想换掉后端模型，这一点很关键：
+
+```python
+import os, anthropic
+
+client = anthropic.Anthropic(
+    base_url="https://api.tokenpapa.ai",
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+)
+
+resp = client.messages.create(
+    model="glm-5.4",
+    max_tokens=1000,
+    messages=[{"role": "user", "content": "读这张图，把上面的文字列出来。"}],
+)
+print(resp.content[0].text)
+```
+
+同一把 Key，`openai` 和 `anthropic` 两个客户端都能用——不用另开账号，账单也不分家。
+
+## 怎么选
+
+| 你的场景 | 用哪个 | 实测依据 | 要小心 |
+|---|---|---|---|
+| 高频分类、抽取、Agent 的普通步骤 | `hy4-flash` | 读图、工具、严格 JSON 一次通过 | `max_tokens` 给小了正文为空 |
+| 流水线里最难的推理 | `minimax-m4` | 回答简洁，且暴露完整思考轨迹 | 不支持 `json_schema` |
+| 多模态 + 想调延迟 | `glm-5.4` | `low` / `high` 实测改变思考深度 | 思考关不掉 |
+| 一个模型要覆盖最全能力 | `qwen4-max` | 读图、工具、严格 JSON、双接口全通 | ID 小写；`none` 会触发网关解析错误 |
+
+Agent 工作流里比较实用的做法：大量便宜步骤走 `hy4-flash`，连续失败两次的那一步升级给 `minimax-m4` 或 `qwen4-max`。因为四个模型请求格式完全一致，这种升级只是换一个模型名，不需要写第二套集成。
+
+---
+
+## FAQ
+
+### 四个模型都支持图片输入吗？
+
+都支持。同一张幻灯片图片、同一句要求，四个模型都正确读出了图上的文字，包括字号很小的模型名称。读图能力不是它们之间的差异点。
+
+### 哪个支持严格 JSON Schema 输出？
+
+`hy4-flash`、`glm-5.4`、`qwen4-max` 三个返回了符合 `additionalProperties: false` 的合法 JSON。`minimax-m4` 忽略 `response_format`，用 markdown 列表回答，需要额外校验和修复。
+
+### 能关掉思考吗？
+
+`glm-5.4` 不行：`reasoning_effort` 传 `none` 返回 HTTP 400，报错为 `Model does not support disabling thinking. Please use low, high, or max.`。`qwen4-max` 传同样的值会触发网关的 `bad_response_body` 解析错误。应该按思考 token 留预算，而不是试图关闭。
+
+### 为什么正文是空的？
+
+因为思考 token 计入 `max_tokens`。设为 32 时，`hy4-flash` 把 32 个 token 全用于思考，正文为空且 `finish_reason` 仍是 `stop`；`glm-5.4` 用了 32 个中的 31 个。预算给到 300–1000，并把空正文当错误处理。
+
+### 能用 Anthropic SDK 调用吗？
+
+可以。四个模型在 `/v1/messages` 上（带 `anthropic-version: 2023-06-01`）都返回了 message 对象和 text 内容块，OpenAI 兼容的 `/v1/chat/completions` 也同时可用。
+
+### 这篇文章没覆盖什么？
+
+只测接口行为，不测模型质量。发布稿里的参数量和上下文窗口数字没有独立验证，没有跑任何 benchmark，也没有做价格对比——目的是找出会弄坏集成的行为，而这些恰好是跑分看不出来的。
+
+---
+
+## 开始使用
+
+四个模型用同一把 OpenAI 兼容 Key 就能调：
+
+- 注册账号：[tokenpapa.ai/register](https://tokenpapa.ai/register)，注册免费
+- 获取 Key：[tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- 查看完整模型列表：[tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- 查看用量、切换模型：[tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+
+相关阅读：[Claude 5.5 全家定价对比](/zh/docs/blog/claude-5-5-pricing-comparison-2026)、[GPT-6.1 Sol 与 GPT-6 Astra 对比](/zh/docs/blog/gpt-6-1-sol-vs-gpt-6-astra)、[RAG 该用哪个模型](/zh/docs/blog/best-llm-for-rag-applications-2026)。
+
+---
+
+*以上结果均为 2026-12-02 通过 `api.tokenpapa.ai`、使用文中写明的模型 ID 实测得到。模型行为会随快照变化，依赖之前建议重跑一遍探针。*
