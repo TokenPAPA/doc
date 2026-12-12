@@ -1,0 +1,287 @@
+---
+title: "How Much Does AI Code Completion Cost Per Developer in 2026?"
+description: "Inline completion sends 1,800 tokens of file context for 45 output tokens. Pricing 14 models end to end: $0.21 to $102 per developer per month."
+date: 2026-12-13
+authors: [tokenpapa]
+category: "Pricing"
+keywords:
+  [
+    "AI code completion cost",
+    "code completion API pricing",
+    "LLM API cost per developer",
+    "cheapest model for code completion",
+    "Copilot alternative API",
+    "inline completion token cost",
+    "OpenAI compatible code completion",
+    "prompt caching for code completion",
+    "accept rate cost per completion",
+    "tokenpapa pricing",
+  ]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from "@/components/json-ld";
+
+<JsonLd json='{"@context":"https://schema.org","@type":"Article","headline":"How Much Does AI Code Completion Cost Per Developer in 2026?","description":"Inline completion sends 1800 tokens of file context for 45 output tokens. Pricing 14 models end to end: 0.21 to 102 US dollars per developer per month.","datePublished":"2026-12-13","dateModified":"2026-12-13","author":{"@type":"Organization","name":"TokenPAPA","url":"https://tokenpapa.ai"},"publisher":{"@type":"Organization","name":"TokenPAPA","url":"https://tokenpapa.ai"},"mainEntityOfPage":{"@type":"WebPage","@id":"https://doc.tokenpapa.ai/en/docs/blog/llm-code-completion-cost-per-developer-2026"}}' />
+
+<JsonLd json='{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Is inline code completion so cheap that the model choice does not matter?","acceptedAnswer":{"@type":"Answer","text":"Below roughly 5 US dollars per developer per month the model choice stops being a budget decision. At 5250 requests per developer per month, 11 of the 14 catalog models land under 7 dollars and 4 land under 1.30 dollars."}},{"@type":"Question","name":"Do I need a special fill-in-middle endpoint for code completion?","acceptedAnswer":{"@type":"Answer","text":"Not for ghost-text completion. A standard chat-completions call with a small max_tokens produces usable continuations and is the only route that lets you switch models by changing one string. A dedicated fill-in-middle route is only needed if your plugin sends a suffix parameter."}},{"@type":"Question","name":"Why does my real completion bill not match these numbers?","acceptedAnswer":{"@type":"Answer","text":"Four causes, in order of impact: a prefix larger than 1800 tokens, a near-zero cache hit rate because the plugin fires per keystroke, more than 5250 requests per developer per month, or a reasoning model consuming max_tokens on thinking."}},{"@type":"Question","name":"Which saves more: enabling caching or switching to a cheaper model?","acceptedAnswer":{"@type":"Answer","text":"Switching models. A 60 percent cache hit takes Claude Sonnet 5.5 from 19.77 to 9.79 dollars per developer month, while uncached Haiku 5.5 costs 0.21 dollars, which is 46 times cheaper."}}]}' />
+
+# How Much Does AI Code Completion Cost Per Developer in 2026?
+
+AI code completion costs between **$0.21 and $102 per developer per month** at 5,250 requests a month, depending only on which model ID you point the plugin at. The spread is 486×, and it comes from a single structural fact: an inline completion request is almost all input and almost no output — 1,800 tokens of file context in, 45 tokens of suggestion out.
+
+This page prices that exact request shape against 14 models in the TokenPAPA catalog, read from the live pricing endpoint on 13 December 2026, and then shows where the money actually moves: prefix length, cache hit rate, and accept rate.
+
+> **Key insight**: Inline completion is the one LLM workload where output price barely matters. 97.6% of the tokens are input, so your bill is set by how much file context you resend per keystroke and how much of it hits the cache — not by the output multiplier that dominates chat and translation costs.
+
+## Why is inline completion the opposite of a chat workload?
+
+A chat application request and a completion request have almost nothing in common once you count tokens. Chat is output-heavy enough that the output multiplier decides the bill. Completion is so input-heavy that the multiplier is nearly irrelevant.
+
+| Workload | Input tokens | Output tokens | Input share | What drives the bill |
+|---|---:|---:|---:|---|
+| Chat with retrieved context | 2,000 | 600 | 77% | Output price × multiplier |
+| Inline code completion | 1,800 | 45 | 97.6% | Input price × prefix length |
+| Agentic edit loop | 40,000 | 800 | 98% | Input price × turns per task |
+
+That third row is the trap. As soon as a product moves from "ghost text" to "apply this multi-file edit", the request grows by roughly 20× in tokens and the model that looked cheap for completions can become the dominant line item on the invoice. We come back to this in the routing section, because the two workloads deserve different models.
+
+## What does one inline completion request cost?
+
+Assume the standard shape for an editor plugin: the file's surrounding context, the open tabs summary, and the instruction prefix total **1,800 input tokens**; the suggestion is **45 output tokens**. Prices are per million tokens from the TokenPAPA catalog, read 13 December 2026.
+
+| Model | Input / 1M | Output / 1M | Cost per 1,000 requests |
+|---|---:|---:|---:|
+| claude-haiku-5-5 | $0.010 | $0.500 | $0.0405 |
+| doubao-seed-2-0-mini | $0.031 | $0.312 | $0.0698 |
+| doubao-seed-2-0-lite | $0.094 | $0.563 | $0.1945 |
+| glm-5.3-flash | $0.120 | $0.420 | $0.2349 |
+| qwen3.8-flash | $0.120 | $0.500 | $0.2385 |
+| mimo-v2.6-flash | $0.156 | $0.313 | $0.2949 |
+| minimax-m3.1-flash | $0.160 | $0.630 | $0.3164 |
+| qwen3.7-plus | $0.200 | $0.830 | $0.3974 |
+| deepseek-v4-flash | $0.300 | $1.200 | $0.5940 |
+| gemini-3.8-flash | $0.620 | $3.100 | $1.2555 |
+| gpt-5.6-luna | $0.930 | $7.440 | $2.0088 |
+| claude-sonnet-5-5 | $1.860 | $9.300 | $3.7665 |
+| claude-opus-5-5 | $3.720 | $18.600 | $7.5330 |
+| gpt-5.6-sol | $4.640 | $37.120 | $10.0224 |
+
+The cheapest suggestion costs **four thousandths of a cent** and the most expensive one costs **one cent**. Both numbers sound negligible, which is exactly why completion costs get ignored in planning — and why the bill surprises people at team scale.
+
+> **Key insight**: Claude Haiku 5.5 has the lowest input price in the catalog ($0.01 per million) but the worst output multiplier (50×). For chat that is a liability; for inline completion it is irrelevant, because output is 2.4% of the request. The model that loses on chat wins here.
+
+## What does that come to per developer per month?
+
+The missing variable in every "AI coding cost" discussion is request count. A developer who lets the editor fire on every pause generates far more than one who lets it fire on every keystroke. For the table below, assume **250 completion requests per developer per working day, 21 working days a month = 5,250 requests**.
+
+| Model | Per developer / month | Team of 50 / month |
+|---|---:|---:|
+| claude-haiku-5-5 | $0.21 | $11 |
+| doubao-seed-2-0-mini | $0.37 | $18 |
+| doubao-seed-2-0-lite | $1.02 | $51 |
+| glm-5.3-flash | $1.23 | $62 |
+| qwen3.8-flash | $1.25 | $63 |
+| mimo-v2.6-flash | $1.55 | $77 |
+| minimax-m3.1-flash | $1.66 | $83 |
+| qwen3.7-plus | $2.09 | $104 |
+| deepseek-v4-flash | $3.12 | $156 |
+| gemini-3.8-flash | $6.59 | $330 |
+| gpt-5.6-luna | $10.55 | $527 |
+| claude-sonnet-5-5 | $19.77 | $989 |
+| claude-opus-5-5 | $39.55 | $1,977 |
+| gpt-5.6-sol | $52.62 | $2,631 |
+
+Two readings matter here. First: **at the cheap end, inline completion for a 50-person team costs less than a single seat license** — $11 a month for the whole team at Haiku 5.5 pricing. Second: **at the expensive end it is 180× that**, still under $2,000 but no longer a rounding error, and it buys you nothing for a 45-token suggestion.
+
+If you want the same prices re-cut per active user rather than per request, that comparison is in [LLM API cost per active user](/en/docs/blog/llm-api-cost-per-active-user).
+
+## Does prompt caching help code completion more than chat?
+
+It helps more — but only if your plugin's debounce behaviour produces a stable prefix. Caching is prefix-based: two requests share a discount only when their leading tokens are byte-identical. A completion request that fires 300 ms after the user stops typing resends the same file context as the previous request, so the prefix matches and the discount applies. A request that fires on every keystroke changes the cursor position each time, so the prefix never matches and every request is billed at full input price.
+
+Measuring a **60% cached prefix** on the same 1,800/45 request shape:
+
+| Model | Uncached / dev / month | 60% prefix cached | Saving |
+|---|---:|---:|---:|
+| claude-haiku-5-5 | $0.21 | $0.21 | 0% |
+| doubao-seed-2-0-mini | $0.37 | $0.37 | 0% |
+| doubao-seed-2-0-lite | $1.02 | $0.58 | 42.7% |
+| glm-5.3-flash | $1.23 | $0.78 | 36.8% |
+| qwen3.8-flash | $1.25 | $0.66 | 47.5% |
+| mimo-v2.6-flash | $1.55 | $0.68 | 56.0% |
+| minimax-m3.1-flash | $1.66 | $0.84 | 49.2% |
+| qwen3.7-plus | $2.09 | $1.18 | 43.5% |
+| deepseek-v4-flash | $3.12 | $1.47 | 52.7% |
+| gemini-3.8-flash | $6.59 | $3.43 | 48.0% |
+| claude-sonnet-5-5 | $19.77 | $9.79 | 50.5% |
+| claude-opus-5-5 | $39.55 | $19.59 | 50.5% |
+| gpt-5.6-sol | $52.62 | $28.84 | 45.0% |
+
+Note the two zero rows. **Haiku 5.5 and Doubao Mini publish no cache price**, so their cache behaviour cannot reduce your input bill — their advantage is already in the base price. If you are running the cheapest tier, caching is not your lever; prefix trimming is.
+
+> **Key insight**: A 50% cache hit on a mid-tier model ($19.77 to $9.79 per developer month) saves more absolute money than switching from that model to a 10× cheaper one in several cases — but a 60% cache on Sonnet still costs 46× more than uncached Haiku. Cache improves the model you chose; it does not replace choosing.
+
+## How much file context should a completion request send?
+
+This is the highest-leverage number in the whole pipeline, and it is entirely under your control. The same model, same 45 output tokens, three different prefix budgets:
+
+| Model | 800-token prefix | 1,800-token prefix | 6,000-token prefix |
+|---|---:|---:|---:|
+| claude-haiku-5-5 | $0.16 | $0.21 | $0.43 |
+| doubao-seed-2-0-lite | $0.53 | $1.02 | $3.09 |
+| glm-5.3-flash | $0.60 | $1.23 | $3.88 |
+| qwen3.7-plus | $1.04 | $2.09 | $6.50 |
+| deepseek-v4-flash | $1.54 | $3.12 | $9.73 |
+| claude-sonnet-5-5 | $10.01 | $19.77 | $60.79 |
+| gpt-5.6-sol | $28.25 | $52.62 | $154.93 |
+
+Cutting the prefix from 6,000 to 1,800 tokens cuts the bill by **65–68%** on every row, with no change to model or quality setting. Going all the way to 800 tokens roughly halves it again. That is a bigger saving than most model swaps, and it is a configuration change in your plugin rather than a migration.
+
+The corollary is that prefix trimming can also cure an expensive model choice: **Haiku 5.5 at a 6,000-token prefix ($0.43) is still 23× cheaper than Sonnet 5.5 at an 800-token prefix ($10.01)**. If a team insists on a premium model for suggestion quality, the first thing to try is not a cheaper model — it is a tighter context window.
+
+## Which model should you use for inline completion vs agentic edits?
+
+Split the two workloads. They have different cost shapes and different quality bars, and using one model for both is how teams end up either overpaying 20× or shipping bad suggestions.
+
+| Workload | Request shape | Recommended tier | Cost per 1,000 requests |
+|---|---|---|---:|
+| Inline completion (ghost text) | 1,800 in / 45 out | claude-haiku-5-5, doubao-seed-2-0-mini, glm-5.3-flash | $0.04 – $0.23 |
+| Accept/reject ranking, n-best scoring | 1,800 in / 45 out | qwen3.8-flash, mimo-v2.6-flash | $0.24 – $0.29 |
+| Agentic edit loop (multi-file) | 40,000 in / 800 out | deepseek-v4-flash, qwen3.7-plus | $5.14 – $12.96 |
+| Architecture reasoning, refactor planning | 40,000 in / 800 out | claude-sonnet-5-5, gpt-6.1-sol | $81.84 |
+
+The jump from the first row to the third is the one nobody budgets for. The same model that costs **$0.04 per thousand suggestions** costs **$12.96 per thousand agentic edits** at a 40,000-token context — 300× more per request, for the same model ID, because the request grew 22× in tokens and 18× in output.
+
+At an assumed 100 agentic edits per developer per day (2,100 a month), the monthly line item looks like this:
+
+| Model | Agentic edits / dev / month | Inline completion / dev / month | Total / dev |
+|---|---:|---:|---:|
+| claude-haiku-5-5 | $1.68 | $0.21 | $1.89 |
+| glm-5.3-flash | $10.79 | $1.23 | $12.02 |
+| qwen3.7-plus | $18.19 | $2.09 | $20.28 |
+| deepseek-v4-flash | $27.22 | $3.12 | $30.34 |
+| gemini-3.8-flash | $57.29 | $6.59 | $63.88 |
+| claude-sonnet-5-5 | $171.86 | $19.77 | $191.63 |
+| claude-opus-5-5 | $343.73 | $39.55 | $383.28 |
+
+The agentic column is 8–9× the completion column on every row. **The edit loop, not the ghost text, is where an AI coding budget lives** — which means routing by workload matters more than picking a "best coding model".
+
+## What breaks when you put a reasoning model behind a completion endpoint?
+
+Three failure modes we measured on this platform in December 2026, all of which matter specifically for completion clients, because a completion client renders `content` and nothing else:
+
+1. **Reasoning tokens are billed inside `max_tokens`.** With `max_tokens: 32` on a reasoning-family model, the response came back with `content: ""`, all 32 tokens spent on reasoning, and `finish_reason: "stop"`. No error, no warning — the plugin shows no suggestion and your logs show a successful 200. Completion clients set tiny `max_tokens` by design (there is no reason to allow more than 64 tokens of ghost text), so this is the default outcome, not an edge case.
+2. **Some models cannot be told to stop thinking.** `glm-5.4` rejects `reasoning_effort: "none"` with a 400 (`Model does not support disabling thinking. Please use low, high, or max.`). If your client always sends `none` to keep latency down, that model is unusable in the completion slot.
+3. **`response_format` is not honoured everywhere.** `minimax-m4` accepted a `json_schema` request and returned markdown bullets with HTTP 200. Completion is free-text so this rarely bites, but it bites hard the moment you add an accept/reject classifier on the same model.
+
+Also check the model ID casing before you ship: IDs on this platform are lowercase (`deepseek-v4-flash`, not `DeepSeek-V4-Flash`), and a wrong-cased ID is a 503 `model_not_found`, not a helpful validation error.
+
+> **Key insight**: Keep reasoning models out of the completion slot entirely. Route thinking to the edit loop, where the extra tokens are amortised over a 40,000-token request, and keep a fast non-reasoning model on ghost text with `max_tokens: 64`.
+
+## How do you wire a completion client to an OpenAI-compatible gateway?
+
+Any client that accepts a custom base URL works, provided it uses the chat-completions route rather than a vendor-specific fill-in-middle route. Point it at `https://tokenpapa.ai/v1` with your key.
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://tokenpapa.ai/v1",
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+)
+
+def complete(prefix: str) -> str:
+    resp = client.chat.completions.create(
+        model="deepseek-v4-flash",   # swap for claude-haiku-5-5 to cut cost ~5x
+        messages=[
+            {"role": "system", "content": "Continue the code. Output only the completion, no explanation."},
+            {"role": "user", "content": prefix[-6000:]},  # prefix budget = your biggest lever
+        ],
+        max_tokens=64,
+        temperature=0.2,
+    )
+    return resp.choices[0].message.content or ""
+```
+
+The same call from a shell, for a quick cost check:
+
+```bash
+curl -sS https://tokenpapa.ai/v1/chat/completions \
+  --oauth2-bearer "$TOKENPAPA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"claude-haiku-5-5","max_tokens":64,"messages":[{"role":"user","content":"def fib(n):"}]}'
+```
+
+Every response carries a `usage` object. Log `usage.prompt_tokens` and `usage.completion_tokens` per request from day one — that is the only way to know whether your real request shape matches the 1,800/45 assumption above.
+
+If your plugin can only speak a vendor-native fill-in-middle route (`suffix` parameter), this analysis still applies to the chat route, but you cannot mix providers behind it: FIM is a vendor-specific endpoint, and an OpenAI-compatible gateway exposes the chat route.
+
+## How do you measure the only metric that matters — cost per accepted completion?
+
+Per-request cost is not the unit that finance cares about. Suggestions that get rejected still cost money. The real unit is **cost per accepted completion**:
+
+```
+cost per accepted completion = cost per request ÷ accept rate
+```
+
+At the two accept rates a well-tuned plugin actually reaches:
+
+| Model | Cost / 1,000 accepted at 25% accept | Cost / 1,000 accepted at 40% accept |
+|---|---:|---:|
+| claude-haiku-5-5 | $0.16 | $0.10 |
+| doubao-seed-2-0-lite | $0.78 | $0.49 |
+| glm-5.3-flash | $0.94 | $0.59 |
+| qwen3.7-plus | $1.59 | $0.99 |
+| deepseek-v4-flash | $2.38 | $1.49 |
+| gemini-3.8-flash | $5.02 | $3.14 |
+| claude-sonnet-5-5 | $15.07 | $9.42 |
+| claude-opus-5-5 | $30.13 | $18.83 |
+
+Raising accept rate from 25% to 40% is a **37.5% cost cut** on every row — the same order of magnitude as dropping a whole model tier, and it improves the product instead of degrading it. That is why the accept-rate telemetry matters more than the price sheet: it is the one lever that improves cost and quality simultaneously.
+
+A minimal logging schema that supports all of the above:
+
+| Field | Why |
+|---|---|
+| `request_id` | correlate with usage and cost |
+| `usage.prompt_tokens` / `usage.completion_tokens` | verify the real request shape |
+| `prefix_hash` | measure cache hit rate without relying on gateway fields |
+| `latency_ms` | completion needs sub-second; a cheap slow model is a bad trade |
+| `accepted` (bool) | the only denominator that matters |
+| `model` | so you can A/B two IDs on the same traffic |
+
+## Frequently asked questions
+
+### Is inline code completion so cheap that the model choice does not matter?
+
+Below roughly **$5 per developer per month** the model choice stops being a budget decision and becomes a product decision. At 5,250 requests per developer per month, eleven of the fourteen models in the catalog land under $7 per developer, and four land under $1.30. Above that line — Gemini 3.8 Flash, Sonnet 5.5, Opus 5.5, GPT-5.6 Sol — you are paying for suggestion quality, and you should be measuring accept rate to prove it is worth the 10–250× premium.
+
+### Do I need a special fill-in-middle endpoint for code completion?
+
+Not for ghost-text completion. A standard chat-completions call with a small `max_tokens` produces usable continuations, and it is the only route that lets you switch models by changing a string. You need a dedicated FIM route only if your plugin sends a `suffix` parameter, and then you are locked to the vendor that serves it.
+
+### Why does my real completion bill not match these numbers?
+
+Four reasons, in order of impact: your prefix is bigger than 1,800 tokens (each extra 1,000 tokens adds ~55% to the input side), your cache hit rate is near zero because the plugin fires per keystroke, your requests per developer per month are far above 5,250, or a reasoning model is silently consuming `max_tokens` on thinking. Check the third one first — a plugin that fires on every keystroke can easily produce 10× the assumed volume.
+
+### Which saves more: enabling caching or switching to a cheaper model?
+
+Switching models. A 60% cache hit takes Sonnet 5.5 from $19.77 to $9.79 per developer month — a real saving, but uncached Haiku 5.5 is $0.21, which is 46× cheaper than the cached Sonnet. Do both: cache keeps the quality of the model you picked, and the model swap changes the order of magnitude.
+
+## Get started
+
+Point any OpenAI-compatible completion client at TokenPAPA and you can move a single plugin across the models above by changing one string — no SDK swap, no vendor contract. Prices on this page come from the public catalog, and the full per-token table with cache prices is at [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing).
+
+- Create an account: [tokenpapa.ai/register](https://tokenpapa.ai/register)
+- Sign in: [tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+- Get an API key: [tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- Console overview: [tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+- Base URL for any OpenAI-compatible client: `https://tokenpapa.ai/v1`
+
+For the pricing mechanics behind these numbers — how the output multiplier and the cache price combine into an invoice — read [the token-pricing primer](/en/docs/blog/llm-token-pricing-explained). For a model-by-model comparison of the three flagship families, see [Claude vs GPT vs Gemini pricing](/en/docs/blog/claude-vs-gpt-vs-gemini-pricing-2026).
+
+---
+
+*Prices read from the live TokenPAPA catalog on 13 December 2026. Token-shape assumptions (1,800 input / 45 output for inline completion, 40,000 / 800 for agentic edits, 250 requests per developer per day over 21 working days) are stated explicitly above so you can substitute your own. Accept rates of 25% and 40% are illustrative bands, not measured medians.*

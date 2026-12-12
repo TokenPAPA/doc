@@ -1,0 +1,247 @@
+---
+title: "2026 年 OpenAI API 有哪些替代方案？12 个选项按成本排序"
+description: "按 2026 年 12 月实时价目对比 OpenAI API 替代方案：四条迁移路线、12 个模型（最低 $0.031/100 万输入）、10 万次请求的真实月账单与兼容坑。"
+date: 2026-12-11
+authors: [tokenpapa]
+category: "Model Comparison"
+keywords: ["openai api 替代", "openai api 替代方案", "openai 兼容接口", "便宜的 openai api", "openai api 价格对比", "openai api 迁移", "一个 key 调用多个模型", "大模型 api 网关", "修改 base_url", "openai api 中文"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-11 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;2026 年 OpenAI API 有哪些替代方案？12 个选项按成本排序&quot;,&quot;description&quot;:&quot;按 2026 年 12 月实时价目对比 OpenAI API 替代方案：四条迁移路线、十二个 OpenAI 兼容模型、10 万次请求的月账单，以及切换后会失效的功能清单。&quot;,&quot;datePublished&quot;:&quot;2026-12-11&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;2026 年最便宜的 OpenAI API 替代方案是哪个？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;按 2026 年 12 月 11 日读取的实时价目，输入单价最低的是 Claude Haiku 5.5，每百万输入 token 0.01 美元。但按每次请求 2000 输入加 600 输出的真实负载计算，Doubao Seed 2.0 Mini 更便宜：10 万次请求 24.92 美元，而 Haiku 5.5 是 32.00 美元，因为它的输出倍率是 10 倍，Haiku 是 50 倍。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;换掉 OpenAI API 需要改代码吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;只要对方实现了 OpenAI 的 chat completions 协议就不需要重写。把 base_url 指向 https://tokenpapa.ai/v1，继续用原来的 openai SDK，只把 model 字符串换掉即可。Python 里传 base_url 或设置 OPENAI_BASE_URL 环境变量，Node 里传 baseURL。流式输出、工具调用和 JSON 模式照旧，前提是你选的那个模型支持这些能力。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;切换后会失效的 OpenAI 功能有哪些？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;最常见的是四个：新版推理模型拒绝 max_tokens 而要求 max_completion_tokens，同样的模型也拒绝非默认 temperature，response_format 的 json_schema 支持情况不一所以要退回 json_object，流式响应里的 usage 字段不保证返回所以要自己统计 token。另外 Files 和 Batch 这类厂商专属能力通常没有对应实现。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;聚合网关和直接对接各家 API 哪个更好？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;需要跨多家厂商、按任务分层路由时，聚合网关更好，因为一个 key 一个 base URL 就能覆盖全部模型，换模型只是改一个字符串。需要某家的 beta 能力、明确的数据落地承诺或合同关系时，直连更好。多数生产团队两者都用：跑量大的一两个模型走直连，长尾和容灾走网关。&quot;}}]}" />
+
+# 2026 年 OpenAI API 有哪些替代方案？12 个选项按成本排序
+
+想换掉 OpenAI API 的人，理由通常只有四个：账单涨得比用量快、需要 OpenAI 没有的模型、团队所在地区开户不方便、或者不能只依赖一家供应商。这四个问题都有解，而且都不需要重写应用 —— 因为 OpenAI 的接口格式已经是行业通用语言。
+
+这篇不排品牌，排路线：四条迁移路径、12 个 OpenAI 兼容模型的实时价格（2026 年 12 月 11 日读取）、10 万次请求的月账单，以及决定「一个下午迁移完」还是「拖一整个迭代」的兼容性细节。
+
+> **核心结论**：所谓「OpenAI API 替代方案」，几乎从来不是换 SDK，而是换一个 base URL 加一个模型名。鉴权头、流式、工具调用、重试逻辑，全都留在你已经写好的 OpenAI 客户端里。
+
+## 为什么 2026 年还有人在找 OpenAI API 替代方案？
+
+四类原因，对应四种解法。
+
+1. **成本结构**：输出 token 按输入单价的倍数计费，当前价目里这个倍数从 1 倍到 50 倍不等。一个 77% 输入、23% 输出的负载，账单可能被那 23% 主导。
+2. **模型供给**：便宜又强的模型越来越多来自 DeepSeek、Qwen、GLM、Kimi、豆包、MiniMax 这些厂商，它们不在 OpenAI 账号里。
+3. **接入摩擦**：有的团队需要不绑特定国家手机号的供应商，或者需要用另一种货币结算。
+4. **单点风险**：一个 key、一个限流、一份下线时间表。多一家供应商，硬故障就变成了路由决策。
+
+只有第一条靠「换更便宜的厂商」解决，其余三条靠「加一家供应商」解决。所以 2026 年更常见的答案不是「替换 OpenAI」，而是「保留 SDK，多接一个端点」。
+
+## 离开 OpenAI API 的四条路线是什么？
+
+| 路线 | 适合谁 | 要改什么 | 入门价（每百万 输入/输出） | 主要风险 |
+|---|---|---|---|---|
+| 换另一家自研厂商 API | 认准单一厂商生态的团队 | 新 SDK 或新 base URL + 新 key | Gemini 3.8 Flash：$0.62 / $3.10 | 多一个账号、多一份账单 |
+| OpenAI 兼容聚合网关 | 需要跨厂商、分层路由的团队 | `base_url` + 模型名 | Claude Haiku 5.5：$0.01 / $0.50 | 厂商 beta 能力通常没有 |
+| 自建开源权重 | 有 GPU、有合规要求的团队 | `base_url` 指向自己的 vLLM/SGLang | 按 GPU 小时计，不按 token | 运维成本高，能力不是第一梯队 |
+| 留在 OpenAI，只压账单 | 质量门槛固定的团队 | 缓存、小模型档位、批处理 | 取决于合同 | 拿不到新模型 |
+
+第二条路和第一、第三条并不互斥：一个网关可以同时前面接官方账号、后面接自建端点，容灾才真正落地。
+
+> **核心结论**：迁到 OpenAI 兼容端点的成本是一行代码，迁到厂商原生 API 的成本是一个 SDK。决定 2026 年大多数迁移选择的，是这个差别，不是价格差别。
+
+## 2026 年 12 月最便宜的 OpenAI 兼容模型是哪些？
+
+下表读取自 2026 年 12 月 11 日的实时价目接口 —— 每行一个可对话模型，输出倍率由同样两个价格算出。倍率与缓存价如何合成一张真实账单，见[token 计费入门](/zh/docs/blog/llm-token-pricing-explained)。接口的记录条数会随模型上线持续变化，半年后请重新读取，不要直接信这张表。
+
+| 模型 | 输入 / 百万 | 输出 / 百万 | 输出倍率 |
+|---|---:|---:|---:|
+| claude-haiku-5-5 | $0.010 | $0.500 | 50.0× |
+| doubao-seed-2-0-mini | $0.031 | $0.312 | 10.1× |
+| doubao-seed-2-0-lite | $0.094 | $0.563 | 6.0× |
+| qwen3.8-flash | $0.120 | $0.500 | 4.2× |
+| glm-5.3-flash | $0.120 | $0.420 | 3.5× |
+| hy3 | $0.140 | $0.580 | 4.1× |
+| mimo-v2.6-flash | $0.156 | $0.313 | 2.0× |
+| minimax-m3.1-flash | $0.160 | $0.630 | 3.9× |
+| qwen3.7-plus | $0.200 | $0.830 | 4.2× |
+| deepseek-v4-flash | $0.300 | $1.200 | 4.0× |
+| qwen3.7-max | $0.620 | $1.660 | 2.7× |
+| gemini-3.8-flash | $0.620 | $3.100 | 5.0× |
+| deepseek-v4-pro | $1.400 | $4.000 | 2.9× |
+| gpt-5.6-luna | $0.930 | $7.440 | 8.0× |
+| claude-sonnet-5-5 | $1.860 | $9.300 | 5.0× |
+| gpt-6.1-sol | $1.860 | $9.300 | 5.0× |
+| kimi-k3.1-pro | $2.100 | $10.600 | 5.1× |
+| gpt-5.6-sol | $4.640 | $37.120 | 8.0× |
+| claude-fable-5-1 | $9.600 | $47.800 | 5.0× |
+
+有两行值得盯住。**Claude Haiku 5.5 的输入单价是全表最低的 $0.01/百万，但输出倍率 50 倍，也是全表最高。** **Gemini 3.5 Flash 是唯一倍率为 1 倍的对话模型**，输入输出都是 $1.2115/百万。
+
+> **核心结论**：按输入单价排序是最常见的算账错误。只排输入，Haiku 第一、豆包 Mini 第二；按真实负载算总价，顺序反过来 —— 差距全在输出倍率上。
+
+## 换成替代方案后，10 万次请求一个月要花多少？
+
+取一个普通应用请求：2,000 输入 token（系统提示、检索片段、历史对话）加 600 输出 token。每月 10 万次请求，即 2 亿输入 token、6,000 万输出 token。
+
+| 模型 | 每 1000 次请求 | 每 10 万次请求 |
+|---|---:|---:|
+| doubao-seed-2-0-mini | $0.249 | $24.92 |
+| claude-haiku-5-5 | $0.320 | $32.00 |
+| glm-5.3-flash | $0.492 | $49.20 |
+| mimo-v2.6-flash | $0.500 | $49.95 |
+| doubao-seed-2-0-lite | $0.525 | $52.51 |
+| qwen3.8-flash | $0.540 | $54.00 |
+| hy3 | $0.628 | $62.80 |
+| minimax-m3.1-flash | $0.698 | $69.80 |
+| qwen3.7-plus | $0.898 | $89.80 |
+| deepseek-v4-flash | $1.320 | $132.00 |
+| qwen3.7-max | $2.236 | $223.60 |
+| gemini-3.8-flash | $3.100 | $310.00 |
+| deepseek-v4-pro | $5.200 | $520.00 |
+| gpt-5.6-luna | $6.324 | $632.40 |
+| gemini-4-argon | $8.200 | $820.00 |
+| claude-sonnet-5-5 | $9.300 | $930.00 |
+| gpt-6.1-sol | $9.300 | $930.00 |
+| kimi-k3.1-pro | $10.560 | $1,056.00 |
+| claude-opus-5-5 | $18.600 | $1,860.00 |
+| gpt-5.6-sol | $31.552 | $3,155.20 |
+| claude-fable-5-1 | $47.880 | $4,788.00 |
+
+同一个负载，最便宜和最贵相差 **192 倍**（$24.92 对 $4,788.00），而最便宜的那个并不是输入单价最低的那个。这就是先量负载再选模型的意义。
+
+顺带看几个熟悉的名字：GPT 5.6 Luna 在这个负载上是豆包 Mini 的 25 倍；Sonnet 5.5 和 GPT 6.1 Sol 单价完全相同（$1.86 / $9.30），月账单也都是 $930。负载以输入为主（RAG、分类、固定文档摘要）时，各家倍率被摊薄，排序由输入单价决定；负载以输出为主（长文生成、翻译、代码）时，50 倍和 8 倍的倍率直接主导账单。
+
+## 迁移到 OpenAI 兼容端点要改什么？
+
+改两处：base URL 和模型名。
+
+```python
+from openai import OpenAI
+
+client = OpenAI(
+    api_key="YOUR_API_KEY",
+    base_url="https://tokenpapa.ai/v1",
+)
+
+resp = client.chat.completions.create(
+    model="deepseek-v4-flash",
+    messages=[{"role": "user", "content": "给 v2.3 写一条更新说明"}],
+    max_tokens=400,
+)
+print(resp.choices[0].message.content)
+```
+
+TypeScript 里同理，只是字段名叫 `baseURL`：
+
+```ts
+import OpenAI from "openai";
+
+const client = new OpenAI({
+  apiKey: process.env.TOKENPAPA_API_KEY,
+  baseURL: "https://tokenpapa.ai/v1",
+});
+```
+
+如果你的技术栈读环境变量（LangChain、LlamaIndex、Aider、Continue 以及大多数 agent 框架），一行代码都不用改：
+
+```bash
+export OPENAI_BASE_URL="https://tokenpapa.ai/v1"
+export OPENAI_API_KEY="YOUR_API_KEY"
+```
+
+迁移检查清单，按这个顺序做不容易翻车：
+
+1. base URL 和 key 放进配置，不要写死在源码里。
+2. 先 `GET /v1/models` 拉一遍模型列表，核对你要用的模型 ID —— 显示名和 ID 经常不一样。
+3. 拿 20 到 50 条真实生产 prompt 复跑，比对输出；别用一句 hello 判断质量。
+4. 每条功能链路各跑一次：流式、工具调用、JSON 模式、长上下文。
+5. 老供应商配置保留两周做兜底。
+
+## 切换后哪些 OpenAI 能力会失效？
+
+| 能力 | 部分替代方案上的表现 | 通用解法 |
+|---|---|---|
+| `max_tokens` | 新版推理模型直接 400 | 改传 `max_completion_tokens`，或按模型分支 |
+| `temperature` | 同一批模型拒绝非默认值 | 除非模型文档明确支持，否则不传 |
+| `response_format: json_schema` | 支持情况不一，多数只到 `json_object` | 用 `json_object`，把 schema 写进 prompt |
+| `stream_options.include_usage` | 最后一帧可能没有 usage | 自己统计 token 做计费 |
+| `parallel_tool_calls` | 部分厂商静默忽略 | 按串行工具调用设计 |
+| Files / Batch API | 基本没有对应实现 | 自建队列 + 标准端点 |
+| Anthropic 原生路由 | `/v1/messages` 只服务 Claude 系列 | 非 Claude 模型走 `/v1/chat/completions` |
+
+前两行是生产环境里真正会出 400 的地方。一个模型即使标称「OpenAI 兼容」，也可能因为厂商换了参数契约而拒绝 `max_tokens`，按模型名分支是最省事的防法。
+
+> **核心结论**：兼容性是「按端点」成立的，不是「按厂商」成立的。同一个目录里两个模型可以有不同参数契约，所以你只验证了你跑过的那一个模型。
+
+## 该不该做多模型分层路由？
+
+多数团队最终不是选一个模型，而是选三档、按任务路由，省钱效果在这里叠加。还是那 10 万次请求：70% 走 Doubao Seed 2.0 Mini、25% 走 DeepSeek V4 Flash、5% 走 Claude Sonnet 5.5。
+
+- 70% × $24.92 = $17.44
+- 25% × $132.00 = $33.00
+- 5% × $930.00 = $46.50
+- **合计 $96.94 / 10 万次请求**，而全部走 Sonnet 5.5 是 $930.00，省 90%。
+
+这笔钱只有在质量站得住时才是真的。做法也简单：从真实流量里抽 200 条做评测集，每一档都打分，只有当便宜模型和贵模型差距在几个点以内时，才把这类任务下沉。最常见的错误是按习惯路由而不是按测量路由 —— 便宜模型放在它擅长的任务上是纯赚，放在它不擅长的任务上就是工单。
+
+## 为什么很多团队用 TokenPAPA 作为 OpenAI 兼容端点？
+
+TokenPAPA 在一个 OpenAI 兼容端点后面提供 60 多个模型，所以上面那套路由表可以落成一次配置改动，而不是开一堆账号。一个 key 覆盖 DeepSeek、Qwen、GLM、Kimi、MiniMax、豆包、Claude、Gemini、GPT 各系列。
+
+- **base URL**：`https://tokenpapa.ai/v1`，就是各家 OpenAI SDK 默认拼接的那个路径
+- **一个 key 多模型**：换档位只改 `model=`，不用换凭证
+- **不需要中国手机号**，支持国际信用卡
+- **模型 ID 稳定公开**：`deepseek-v4-flash`、`qwen3.8-flash`、`claude-sonnet-5-5` 直接可写
+- **单价透明**：见[价格页](https://tokenpapa.ai/pricing)，本文所有数字都取自该页同源的实时接口
+
+主力模型想走官方直连的团队，也常把 TokenPAPA 留作长尾和容灾 —— SDK 不关心某一次请求打到哪个 base URL。
+
+## 现在就开始：一个 key、一个端点
+
+1. 注册：[tokenpapa.ai/register](https://tokenpapa.ai/register)
+2. 生成 key：[tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+3. 把任何 OpenAI 兼容客户端指向 `https://tokenpapa.ai/v1`，模型从[价格页](https://tokenpapa.ai/pricing)里挑
+
+```python
+from openai import OpenAI
+
+client = OpenAI(api_key="YOUR_API_KEY", base_url="https://tokenpapa.ai/v1")
+
+for model in ["doubao-seed-2-0-mini", "deepseek-v4-flash", "claude-sonnet-5-5"]:
+    r = client.chat.completions.create(
+        model=model,
+        messages=[{"role": "user", "content": "只回复 OK。"}],
+        max_tokens=8,
+    )
+    print(model, r.choices[0].message.content)
+```
+
+跑完这个循环，你就把整套路由思路验证了一遍：三个价位、一个 key、一个端点、没有换 SDK。
+
+## FAQ
+
+### 2026 年最便宜的 OpenAI API 替代方案是哪个？
+
+按 2026 年 12 月 11 日读取的实时价目，输入单价最低的是 Claude Haiku 5.5，每百万输入 token $0.01。但按每次请求 2,000 输入加 600 输出的真实负载计算，Doubao Seed 2.0 Mini 更便宜：10 万次请求 $24.92，而 Haiku 5.5 是 $32.00，因为它的输出倍率是 10 倍，Haiku 是 50 倍。
+
+### 换掉 OpenAI API 需要改代码吗？
+
+只要对方实现了 OpenAI 的 chat completions 协议就不需要重写。把 `base_url` 指向 `https://tokenpapa.ai/v1`，继续用原来的 `openai` SDK，只把 `model` 换掉即可。Python 里传 `base_url` 或设置 `OPENAI_BASE_URL` 环境变量，Node 里传 `baseURL`。
+
+### 切换后会失效的 OpenAI 功能有哪些？
+
+最典型的是四个：新版推理模型拒绝 `max_tokens` 而要求 `max_completion_tokens`；同样的模型也拒绝非默认 `temperature`；`response_format` 的 `json_schema` 支持情况不一，要退回 `json_object`；流式响应里的 `usage` 不保证返回，要自己统计 token。
+
+### 聚合网关和直接对接各家 API 哪个更好？
+
+需要跨多家厂商、按任务分层路由时，聚合网关更好：一个 key、一个 base URL 覆盖全部模型。需要某家的 beta 能力、明确的数据落地承诺或合同关系时，直连更好。多数生产团队两者都用：跑量大的一两个模型直连，长尾和容灾走网关。
+
+## 开始使用
+
+- 注册账号：[tokenpapa.ai/register](https://tokenpapa.ai/register)
+- 登录：[tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+- 创建 API Key：[tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- 所有 OpenAI 兼容客户端共用：`https://tokenpapa.ai/v1`
+- 最新单价：[tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- 控制台：[tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+
+*本文价格读取自 2026-12-11 的实时价目，单位均为每百万 token。月账单按「每次请求 2,000 输入 + 600 输出、共 10 万次请求」建模，非针对某一具体部署的实测值。*
