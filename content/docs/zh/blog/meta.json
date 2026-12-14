@@ -4,6 +4,7 @@
   "icon": "Newspaper",
   "root": true,
   "pages": [
+    "gpt-6-2-sol-vs-astra-2026",
     "llm-code-completion-cost-per-developer-2026",
     "hy4-flash-minimax-m4-glm-5-4-qwen4-max-tested",
     "openai-api-alternatives-2026",

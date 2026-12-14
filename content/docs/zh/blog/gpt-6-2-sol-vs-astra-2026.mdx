@@ -1,0 +1,286 @@
+---
+title: "GPT-6.2 Sol vs Astra:价格、差距与怎么选(2026)"
+description: "TokenPAPA 实测价:gpt-6.2-sol 每百万 token 输入 $1.80、输出 $9.20;gpt-6.2-astra 为 $7.30 与 $36.00。两档都比上一代便宜,Astra 的 5 倍溢价缩到 4.06 倍。"
+date: 2026-12-15
+authors: [tokenpapa]
+category: "模型对比"
+keywords: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.2 价格", "gpt-6.2 对比", "gpt-6.2 api", "gpt-6.2 每百万 token 价格", "gpt-6.2 vs gpt-6.1", "gpt-6.2 缓存价格", "Astra 和 Sol 怎么选", "tokenpapa gpt-6.2"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-15 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;GPT-6.2 Sol vs Astra:价格、差距与怎么选(2026)&quot;,&quot;description&quot;:&quot;TokenPAPA 公开报价:gpt-6.2-sol 每百万 token 输入 $1.80、输出 $9.20、缓存输入 $0.10;gpt-6.2-astra 为 $7.30、$36.00、$0.36。两档均比 6.1 与 6 代更便宜,Astra 相对 Sol 的溢价从 5 倍降到 4.06 倍。&quot;,&quot;datePublished&quot;:&quot;2026-12-15&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/zh/docs/blog/gpt-6-2-sol-vs-astra-2026&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;gpt-6.2-sol 多少钱?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;在 TokenPAPA 上,gpt-6.2-sol 每百万输入 token $1.80、每百万输出 token $9.20、每百万缓存输入 token $0.10。对比 gpt-6.1-sol 的 $1.86 与 $9.30,输入降 3.2%,输出降 1.1%。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;gpt-6.2-astra 多少钱?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;gpt-6.2-astra 每百万输入 token $7.30、输出 $36.00、缓存输入 $0.36。对比 gpt-6-astra 的 $9.30 与 $46.50,输入降 21.5%,输出降 22.6%,缓存输入大幅降 61.3%。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Astra 还是 Sol 的 5 倍价吗?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;不是。按公开报价计算,输入为 4.06 倍、输出为 3.91 倍、缓存输入为 3.60 倍,上一代则是输入输出都正好 5.00 倍。按典型混合负载折算,每次调用约 3.94 到 3.96 倍。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;我应该选 gpt-6.2-sol 还是 gpt-6.2-astra?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;默认用 gpt-6.2-sol:聊天、RAG、抽取、代码评审、分类都够用。只有当 Sol 在该类任务上确实失败时才路由到 Astra。因为 Astra 单次会话成本约为 Sol 的 3.95 倍,只有当 Sol 首轮成功率低于约 25% 时,Astra 才是更便宜的路径。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;调用 GPT-6.2 需要换 API Key 吗?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;不需要。两个模型共用同一个 OpenAI 兼容 Key 与余额,把 base_url 指向 https://tokenpapa.ai/v1,再把 model 从 gpt-6.1-sol 改成 gpt-6.2-sol、从 gpt-6-astra 改成 gpt-6.2-astra 即可,按 token 计费,不用改套餐。&quot;}}]}" />
+
+# GPT-6.2 Sol vs Astra:价格、差距与怎么选
+
+**在 TokenPAPA 上,`gpt-6.2-sol` 每百万 token 输入 $1.80、输出 $9.20;`gpt-6.2-astra` 是 $7.30 与 $36.00。两档都比被替换掉的 GPT-6.1 / GPT-6 更便宜,而那个曾经正好等于 5 倍的档位差距,现在缩到输入的 4.06 倍。**
+
+这次更新的重点不在 Sol,而在 Astra:输入降 21.5%、输出降 22.6%、缓存输入降 61.3%。如果你在 11 月按当时的价目表算过一次,认为 Astra 永远不划算,那么这次值得重算一遍——决定结论的乘数变了。
+
+本文只做两件事:**把价格摊开算**、**给出可执行的选型规则**。下面所有数字来自 2026-12-15 读取的 TokenPAPA 实时价目数据,不是发布会通稿。
+
+> **核实日期 2026-12-15**:数据取自 TokenPAPA 公开定价接口与线上价格页;两个 ID 均在 `default` 分组、均走 OpenAI 兼容接口。本文**不**声称 GPT-6.2 的跑分、参数规模、上下文长度或发布时间——这些信息在平台目录里没有,本文也不编。
+
+---
+
+## gpt-6.2-sol 与 gpt-6.2-astra 分别是多少钱?
+
+**Sol 为 $1.80 / $9.20 / $0.10,Astra 为 $7.30 / $36.00 / $0.36,顺序是每百万 token 的输入 / 输出 / 缓存输入价。两者都是按 token 计费的单一模型,共用同一个 Key 和同一个 OpenAI 兼容端点。**
+
+| 模型 ID | 输入 / 1M | 输出 / 1M | 缓存输入 / 1M | 输出倍率 | 缓存折扣 |
+|---|---|---|---|---|---|
+| `gpt-6.2-sol` | **$1.80** | **$9.20** | **$0.10** | 5.11 倍 | 94.4% |
+| `gpt-6.2-astra` | **$7.30** | **$36.00** | **$0.36** | 4.93 倍 | 95.1% |
+
+比价时有两个机械细节比标价更重要:
+
+**输出倍率才是真正的成本杠杆。** Sol 的输出单价是输入的 5.11 倍,Astra 是 4.93 倍。如果你的负载 85% 是输入(RAG、代码评审、分类),输入列说了算;如果输出占四成(长篇生成、报告),倍率说了算。同一对模型,不同负载下排序会变。
+
+**缓存输入价只有输入价的 5% 左右。** 稳定的 system prompt 加固定语料,每次重复送入几乎不花钱,这是目前两个模型上最大的一笔折扣。
+
+## 6.2 比 6.1 便宜多少?
+
+**Sol 降 3.2%(输入)与 1.1%(输出),属于四舍五入级别的调整;Astra 降 21.5% / 22.6%,缓存输入降 61.3%。所以这一代本质是 Astra 的价格修正,附带 Sol 的轻微刷新。**
+
+| 模型 | 输入 / 1M | 输出 / 1M | 缓存 / 1M |
+|---|---|---|---|
+| `gpt-6.1-sol`(上一代) | $1.86 | $9.30 | $0.10 |
+| `gpt-6.2-sol`(本代) | $1.80 | $9.20 | $0.10 |
+| 变化 | −3.2% | −1.1% | 0% |
+| `gpt-6-astra`(上一代) | $9.30 | $46.50 | $0.93 |
+| `gpt-6.2-astra`(本代) | $7.30 | $36.00 | $0.36 |
+| 变化 | −21.5% | −22.6% | −61.3% |
+
+最容易被忽略的是最后一行。`gpt-6-astra` 的缓存价是 $0.93(对 $9.30 打 90% 折),`gpt-6.2-astra` 是 $0.36(对 $7.30 打 95.1% 折),绝对价直接砍掉六成。对一个每一步都要重发同样 9 万 token 仓库上下文的 Agent 来说,这一行对账单的影响超过输入价本身。
+
+> **核心结论**:Astra 的缓存输入价从 $0.93 降到 $0.36(−61.3%),而输入价只降了 21.5%。缓存命中率高的 Agent 循环,从这一代获得的收益约为"缓存命中率为零"的聊天流量三倍。
+
+## Astra 还正好是 Sol 的 5 倍吗?
+
+**不是。公开报价算出来是输入 4.06 倍($7.30 ÷ $1.80)、输出 3.91 倍($36.00 ÷ $9.20)、缓存输入 3.60 倍($0.36 ÷ $0.10)。上一代这三个数是 5.00、5.00、9.30。**
+
+| 比值 | GPT-6 代 | GPT-6.2 代 | 方向 |
+|---|---|---|---|
+| Astra ÷ Sol,输入 | 5.00 倍 | 4.06 倍 | 收窄 |
+| Astra ÷ Sol,输出 | 5.00 倍 | 3.91 倍 | 收窄 |
+| Astra ÷ Sol,缓存输入 | 9.30 倍 | 3.60 倍 | 大幅收窄 |
+| Astra ÷ Sol,典型混合调用 | 5.00 倍 | 3.94–3.96 倍 | 收窄 |
+
+收窄不等于便宜。3.95 倍仍是 3.95 倍,而且这个数字就是路由决策的全部依据。变化的是阈值:溢价越小,Astra 需要"好多少"才能回本的条件就越宽松。
+
+## 放到整个模型目录里是什么位置?
+
+**Sol 落在"性价比旗舰"一档,与 `claude-sonnet-5-5` 基本同价、低于 `gpt-5.6-sol`;Astra 仍在最高一档,但已低于上一代的最高档,输出价 $36.00 反而低于 `gpt-6-astra` 的 $46.50。**
+
+| 模型 | 输入 / 1M | 输出 / 1M | 缓存 / 1M | 档位 |
+|---|---|---|---|---|
+| `claude-haiku-5-5` | $0.01 | $0.50 | $0.01 | 低价 |
+| `deepseek-v4-flash` | $0.30 | $1.20 | $0.01 | 低价 |
+| `gpt-5.6-luna` | $0.93 | $7.44 | $0.09 | 入门 |
+| `gemini-4-argon` | $1.64 | $8.20 | $0.08 | 中端 |
+| **`gpt-6.2-sol`** | **$1.80** | **$9.20** | **$0.10** | **性价比旗舰** |
+| `claude-sonnet-5-5` | $1.86 | $9.30 | $0.10 | 性价比旗舰 |
+| `qwen3.8-max` | $2.00 | $6.00 | $0.25 | 输出便宜 |
+| `kimi-k3.1-pro` | $2.10 | $10.60 | $0.21 | 性价比旗舰 |
+| `gpt-5.6-sol` | $4.64 | $37.12 | $0.46 | 上代旗舰 |
+| **`gpt-6.2-astra`** | **$7.30** | **$36.00** | **$0.36** | **最高档** |
+| `gpt-6-astra` | $9.30 | $46.50 | $0.93 | 上代最高档 |
+
+其中 `qwen3.8-max` 值得单独提一句:输出 $6.00 比 Sol 低、输入高 11%,在输出占比高的任务上它比 Sol 便宜(下文第三张表可以看出)。做选型时把它放进同一轮对比,而不是只看 GPT 系列。
+
+## 具体负载一个月要花多少?
+
+**按三种真实请求形态折算:对话(2,000 输入 / 1,400 缓存 / 350 输出)、Agent 会话(120,000 输入 / 90,000 缓存 / 6,000 输出)、文档生成(12,000 输入 / 2,000 缓存 / 3,500 输出)。公式为:未缓存输入 × 输入价 + 缓存输入 × 缓存价 + 输出 × 输出价。**
+
+### 1,000 次对话(2,000 输入 / 1,400 缓存 / 350 输出)
+
+| 模型 | 每 1,000 次成本 |
+|---|---|
+| `claude-haiku-5-5` | $0.20 |
+| `deepseek-v4-flash` | $0.61 |
+| `qwen3.8-max` | $3.65 |
+| `gemini-4-argon` | $3.97 |
+| **`gpt-6.2-sol`** | **$4.44** |
+| `claude-sonnet-5-5` | $4.51 |
+| `gpt-6.1-sol` | $4.51 |
+| **`gpt-6.2-astra`** | **$17.48** |
+| `gpt-6-astra` | $23.16 |
+
+### 100 次 Agent 会话(120,000 输入 / 90,000 缓存 / 6,000 输出)
+
+| 模型 | 每 100 次成本 | 单次成本 |
+|---|---|---|
+| `claude-haiku-5-5` | $0.42 | $0.0042 |
+| `deepseek-v4-flash` | $1.71 | $0.0171 |
+| **`gpt-6.2-sol`** | **$11.82** | **$0.1182** |
+| `qwen3.8-max` | $11.85 | $0.1185 |
+| `claude-sonnet-5-5` | $12.06 | $0.1206 |
+| `gpt-6.1-sol` | $12.06 | $0.1206 |
+| **`gpt-6.2-astra`** | **$46.74** | **$0.4674** |
+| `gpt-6-astra` | $64.17 | $0.6417 |
+
+这一张最能体现两代的差别:同样 100 次会话,Astra 的账单因为纯价格因素下降 $17.43(27.2%),Sol 只降 $0.24。
+
+### 1,000 份文档(12,000 输入 / 2,000 缓存 / 3,500 输出)
+
+| 模型 | 每 1,000 份成本 |
+|---|---|
+| `claude-haiku-5-5` | $1.87 |
+| `deepseek-v4-flash` | $7.22 |
+| `qwen3.8-max` | $41.50 |
+| `gemini-4-argon` | $45.26 |
+| **`gpt-6.2-sol`** | **$50.40** |
+| `claude-sonnet-5-5` | $51.35 |
+| `gpt-6.1-sol` | $51.35 |
+| **`gpt-6.2-astra`** | **$199.72** |
+| `gpt-6-astra` | $257.61 |
+
+输出占比一高,排序就翻:`qwen3.8-max` 以 $41.50 比 Sol 便宜 17.7%,因为它的输出倍率只有 3 倍。Astra 在这里是 Sol 的 3.96 倍——三种形态里最接近其名义 4.06 倍输入比的一种,因为文档生成几乎用不到缓存。
+
+> **核心结论**:Astra ÷ Sol 不是一个固定数,而是对话 3.94 倍、Agent 3.95 倍、文档生成 3.96 倍。稳定的原因很简单:两个模型的输出倍率接近。做路由预算时可以直接用 3.95 这个乘数。
+
+## 缓存能把这个差距抹平吗?
+
+**不能,但能把账单压下来。在 9 万 token 的 Agent 前缀上,从全冷到全命中,Sol 单次从 $0.2712 降到 $0.1182(−56.4%),Astra 从 $1.0920 降到 $0.4674(−57.2%)。两者降幅几乎一样,所以比值不变,Astra 在任何命中率下仍是 3.95 倍 Sol。**
+
+| 前缀缓存命中率 | `gpt-6.2-sol` 单次 | `gpt-6.2-astra` 单次 |
+|---|---|---|
+| 0%(全冷) | $0.2712 | $1.0920 |
+| 50% | $0.1947 | $0.7797 |
+| 75% | $0.1564 | $0.6236 |
+| 90% | $0.1335 | $0.5299 |
+| 100% | $0.1182 | $0.4674 |
+
+实用结论:缓存是"把绝对账单变小"的手段,不是"让贵模型变便宜"的手段。凡是拿"缓存命中的 Astra"去比"全冷的 Sol",都是在拿两种负载比价格。
+
+## 到底该选哪个?
+
+**默认用 `gpt-6.2-sol`,覆盖所有同步、高并发的场景;只有当你用数据证明 Sol 在这类任务上确实失败时,才路由到 `gpt-6.2-astra`。回本线比大多数人想的严。**
+
+回本线是纯算术。Astra 单次会话成本是 Sol 的 3.95 倍,所以只有 Sol 首轮成功率低于约 25% 时,Astra 才是"解出同一道题"更便宜的路径:
+
+```
+Sol 每次解出成本   = $0.1182 / p
+Astra 每次解出成本 = $0.4674 / q
+Astra 更便宜 当且仅当 0.4674 / q < 0.1182 / p
+即 q > 3.95 p,取 q≈1.0 时 p 必须 < 0.253
+```
+
+如果 Sol 首轮能解 80%,Astra 需要 316% 的成功率才能打平——不可能。所以 Astra 的正当理由从来不是 token 单价,而是**失败的代价**:人工重做一小时、一次错误的发布、一条漏掉的合同条款。
+
+| 场景 | 选择 | 原因 |
+|---|---|---|
+| 客服回复、FAQ、聊天 | Sol | 缓存命中高,便宜 3.9 倍 |
+| RAG 答案合成 | Sol | 输入为主,缓存占比大 |
+| 批量分类、抽取 | Sol | 输出短,成本随量线性 |
+| 单次代码评审 | Sol | 单遍完成,重试便宜 |
+| 长篇报告生成 | 先 Sol | 输出占比高,建议同时对比 `qwen3.8-max` |
+| 数小时自主 Agent 任务 | Astra | 一次失败的成本远超溢价 |
+| 合同、合规、深度研究输出 | Astra | 错误代价远大于 token 差价 |
+| Sol 校验失败后的重试 | Astra | 溢价只付给少数请求 |
+
+混跑几乎零成本,因为两个 ID 共用一把 Key 和一个余额。按 Agent 会话形态测算:5% 升级到 Astra,总成本是全 Sol 的 1.148 倍;10% 是 1.295 倍;20% 是 1.591 倍。**给 10% 的请求留 Astra 预算,换可测量的质量提升,通常是划算的。**
+
+## 从 GPT-6.1 迁移要改什么?
+
+**只改 model 字符串。同一个 base_url、同一把 Key、同一个余额、同样的 OpenAI 兼容请求体;`gpt-6.1-sol` 改成 `gpt-6.2-sol`,`gpt-6-astra` 改成 `gpt-6.2-astra`,计费按 token 自动生效。**
+
+```bash
+# 先导出 TOKENPAPA_API_KEY,再执行:
+
+curl https://tokenpapa.ai/v1/chat/completions \
+  --oauth2-bearer "$TOKENPAPA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gpt-6.2-sol",
+    "messages": [
+      {"role": "system", "content": "You review pull requests. Reply with findings only."},
+      {"role": "user", "content": "Review this diff for race conditions: ..."}
+    ],
+    "max_completion_tokens": 1200
+  }'
+```
+
+```python
+from openai import OpenAI
+
+client = OpenAI(
+    api_key="sk-...",
+    base_url="https://tokenpapa.ai/v1",
+)
+
+resp = client.chat.completions.create(
+    model="gpt-6.2-sol",          # 或 "gpt-6.2-astra"
+    messages=[{"role": "user", "content": "Summarise this incident report: ..."}],
+    max_completion_tokens=1200,   # 保留这个参数,不要用 max_tokens
+)
+
+print(resp.choices[0].message.content)
+print(resp.usage)                 # 关注 cached_tokens 与 reasoning tokens
+```
+
+### 关于 GPT-6 家族的接口约定
+
+2026 年 11 月在本平台实测过:GPT-6 代模型走 reasoning 风格接口——传 `max_tokens` 会返回 HTTP 400 `unsupported_parameter`,必须换成 `max_completion_tokens`;传非默认的 `temperature` 会返回 HTTP 400 `unsupported_value`,正确做法是**删掉这个参数**,而不是设成 1。
+
+**需要说清边界**:这两条错误是在 `gpt-6.1-sol` 与 `gpt-6-astra` 上验证的,本文没有在 6.2 的两个 ID 上重新测过(模型端点需要 Key,本文只基于公开价目数据)。6.2 与它们在目录里属于同一家族、同一端点类型,大概率一致,但请把它当成待确认的假设:
+
+1. 先发一个 1 token 的请求,只带 `max_completion_tokens`、不带 `temperature`;
+2. 通过就照原样迁移;
+3. 报 400 就读错误信息,里面会点出具体参数名。
+
+验证成本是一次失败请求,所以这件事应该排在迁移清单第一条,而不是最后一条。
+
+## 怎么把账单控制住?
+
+- **显式限制输出长度。** 没有可以依赖的默认上限;需要 1,200 token 的评审就写 `max_completion_tokens: 1200`。
+- **逐请求记录 `usage`。** 至少记 `prompt_tokens`、`completion_tokens`、`cached_tokens`,每月和账单对一次。在这两个模型上,一次失控的 reasoning 循环是按 $9.20 或 $36.00 / 1M 计费的。
+- **把静态部分放在 prompt 最前面。** 缓存按前缀匹配。system 消息开头放时间戳、随机请求 ID 或每次重排的工具列表,命中率会直接掉到零,94% 的折扣当场作废。
+- **按会话设预算,而不是按请求。** Agent 账单里通常六成是重复发送的历史,解法是检索(送 2,000 token 的片段,而不是整个文件),不是换更便宜的模型——[长上下文成本测算](/zh/docs/blog/llm-context-window-cost-comparison-2026)里有具体折算。
+
+另外提醒读过旧文章的读者:在 $1.80 输入 + $0.10 缓存价之下,Sol 已成为本平台输入密集型流程里最便宜的旗舰级选项,之前那篇 [RAG 选型指南](/zh/docs/blog/best-llm-for-rag-applications-2026)是按 11 月价目表算的,排序需要按上面的新数字重读。
+
+## 本文不声称什么
+
+- **不引用跑分。** 平台目录没有发布 6.2 的评测分数,所以本文一个分数都不写。便宜不等于更强。
+- **不写参数量、上下文长度、训练细节。** 目录里没有,本文不编。
+- **不推断发布节奏。** 被核实的事实只有一条:2026-12-15 这天,两个 ID 都在目录里、有报价、在 `default` 分组可用。
+- **接口约定部分是继承来的,标注如上。** 上线前请用一次请求自行确认。
+- **价格会变。** 预算前先看[实时价格页](https://tokenpapa.ai/pricing),本文数字是某一天的快照。
+
+---
+
+## 常见问题
+
+### gpt-6.2-sol 多少钱?
+
+**每百万输入 token $1.80、输出 $9.20、缓存输入 $0.10。** 比 `gpt-6.1-sol` 输入便宜 3.2%、输出便宜 1.1%。输出倍率 5.11 倍,缓存折扣 94.4%。
+
+### gpt-6.2-astra 多少钱?
+
+**每百万输入 token $7.30、输出 $36.00、缓存输入 $0.36。** 对比 `gpt-6-astra` 的 $9.30 / $46.50 / $0.93,输入降 21.5%、输出降 22.6%、缓存输入降 61.3%。
+
+### Astra 还是 Sol 的 5 倍吗?
+
+不是。**输入 4.06 倍、输出 3.91 倍、缓存输入 3.60 倍**,上一代这两列都是正好 5.00 倍。按混合负载折算每次调用约 3.94–3.96 倍,做路由预算用 3.95 这个乘数即可。
+
+### 我到底该用哪个?
+
+默认 `gpt-6.2-sol`:聊天、RAG、抽取、代码评审、分类。只有 Sol 会在该类任务上失败时才上 `gpt-6.2-astra`——3.95 倍溢价下,只有当 Sol 首轮成功率低于约 25% 时 Astra 才更便宜,所以请用"失败代价"而不是"token 单价"来给它辩护。
+
+### 需要换 API Key 吗?
+
+不需要。两个 ID 共用同一把 OpenAI 兼容 Key 和同一个余额,`base_url` 用 `https://tokenpapa.ai/v1`,只改 `model` 字符串,按 token 计费,不用换套餐。
+
+---
+
+## 开始使用
+
+两个模型都已上线。实时价格见 [https://tokenpapa.ai/pricing](https://tokenpapa.ai/pricing),还没有 Key 的话在 [https://tokenpapa.ai/keys](https://tokenpapa.ai/keys) 创建,然后把 `base_url` 指向 `https://tokenpapa.ai/v1`。新用户可直接[注册](https://tokenpapa.ai/register),一把 Key 调全部模型,不需要为每家厂商单独开户。
+
+*最后更新 2026-12-15。价格取自当日 TokenPAPA 实时价目数据并与线上价格页交叉核对;成本表是对这些价格的计算,不是跑分。文中 Astra 与 Sol 的倍数均为计算所得,非官方口径。*

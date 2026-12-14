@@ -1,0 +1,297 @@
+---
+title: "GPT-6.2 Sol vs Astra: Pricing and Which to Use (2026)"
+description: "On TokenPAPA gpt-6.2-sol costs $1.80/$9.20 per 1M tokens and gpt-6.2-astra $7.30/$36.00. Both undercut 6.1; the 5x tier gap is now 4.06x. Cost tables inside."
+date: 2026-12-15
+authors: [tokenpapa]
+category: "Pricing Analysis"
+keywords: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.2 pricing", "gpt-6.2 sol price", "gpt-6.2 astra vs sol", "gpt-6.2 api", "gpt-6.2 vs gpt-6.1 pricing", "openai gpt-6.2 cost per 1m tokens", "gpt-6.2 cached input price", "tokenpapa gpt-6.2"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-15 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;GPT-6.2 Sol vs Astra: Pricing and Which to Use (2026)&quot;,&quot;description&quot;:&quot;gpt-6.2-sol costs $1.80 per 1M input and $9.20 per 1M output tokens on TokenPAPA; gpt-6.2-astra costs $7.30 and $36.00. Both are cheaper than their GPT-6.1 and GPT-6 predecessors, and the Astra-to-Sol gap fell from 5x to 4.06x.&quot;,&quot;datePublished&quot;:&quot;2026-12-15&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/en/docs/blog/gpt-6-2-sol-vs-astra-2026&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How much does gpt-6.2-sol cost?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;On TokenPAPA, gpt-6.2-sol costs $1.80 per 1M input tokens, $9.20 per 1M output tokens, and $0.10 per 1M cached input tokens. That is 3.2 percent cheaper on input and 1.1 percent cheaper on output than gpt-6.1-sol.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How much does gpt-6.2-astra cost?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;gpt-6.2-astra costs $7.30 per 1M input tokens, $36.00 per 1M output tokens, and $0.36 per 1M cached input tokens. Against gpt-6-astra at $9.30 and $46.50 that is 21.5 percent cheaper on input, 22.6 percent cheaper on output, and 61.3 percent cheaper on cached input.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Is gpt-6.2-astra still five times gpt-6.2-sol?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;No. The published prices give 4.06x on input, 3.91x on output and 3.60x on cached input, down from exactly 5.00x on both sides for the previous generation. A typical mixed workload lands at 3.94x to 3.96x per call.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Which model should I use, gpt-6.2-sol or gpt-6.2-astra?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Use gpt-6.2-sol as the default for chat, RAG, extraction, review and classification. Route to gpt-6.2-astra only when Sol fails on that task class: because Astra costs about 3.95 times as much per session, it is the cheaper path only when Sol first-pass success is below roughly 25 percent.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Do I need a new API key to call GPT-6.2?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;No. Both IDs are called with the same OpenAI-compatible key and balance. Point base_url at https://tokenpapa.ai/v1 and change the model string from gpt-6.1-sol to gpt-6.2-sol, or from gpt-6-astra to gpt-6.2-astra. Pricing is per token, so no plan change is required.&quot;}}]}" />
+
+# GPT-6.2 Sol vs Astra: Pricing and Which to Use
+
+**`gpt-6.2-sol` costs $1.80 per 1M input and $9.20 per 1M output tokens on TokenPAPA. `gpt-6.2-astra` costs $7.30 and $36.00. Both are cheaper than the GPT-6.1 and GPT-6 models they replace — and the tier gap that used to be exactly five times is now 4.06x on input.**
+
+That inversion is the whole story. A normal generation raises the flagship price and keeps the ratio tidy; this one cuts both tiers, cuts the expensive tier harder, and quietly changes the cache economics of the max tier by 61%. If you priced GPT-6 in November and decided Astra was never worth it, the arithmetic has changed enough to re-run.
+
+This page is a pricing and selection analysis. Every number below comes from TokenPAPA's live pricing data read on 2026-12-15, not from a press release, and every model name is a real, callable ID on the platform.
+
+> **Verified on 2026-12-15** against TokenPAPA's public pricing endpoint and the rendered pricing page. Both IDs are listed on the `default` group, both use the OpenAI-compatible chat endpoint. What this article does **not** claim: benchmark scores, parameter counts, context window sizes or launch dates for GPT-6.2 — none of those were published in the platform catalog at the time of writing, so none are asserted here.
+
+---
+
+## What do `gpt-6.2-sol` and `gpt-6.2-astra` cost?
+
+**$1.80 / $9.20 / $0.10 for Sol and $7.30 / $36.00 / $0.36 for Astra, per 1M tokens (input / output / cached input). Both are single-model, per-token priced entries on the OpenAI-compatible endpoint, callable with the same key as every other model on the platform.**
+
+| Model ID | Input / 1M | Output / 1M | Cached input / 1M | Output : input | Cache discount |
+|---|---|---|---|---|---|
+| `gpt-6.2-sol` | **$1.80** | **$9.20** | **$0.10** | 5.11x | 94.4% |
+| `gpt-6.2-astra` | **$7.30** | **$36.00** | **$0.36** | 4.93x | 95.1% |
+
+Two mechanical details matter more than the headline prices:
+
+**The output multiplier is the real cost lever, not the input price.** Sol charges 5.11x for output tokens; Astra charges 4.93x. On a workload that is 85% input (RAG, code review, classification), the input column dominates. On a workload that is 40% output (report writing, long-form generation), the multiplier dominates. Same two models, different ranking — see the per-workload tables below.
+
+**Cached input is 5.6% of the input price on Sol and 4.9% on Astra.** That means a stable system prompt plus a fixed document corpus re-read on every call costs almost nothing, and it is the single largest available discount on either model.
+
+## How much cheaper is GPT-6.2 than GPT-6.1?
+
+**Sol drops 3.2% on input and 1.1% on output — a rounding-error cut. Astra drops 21.5% on input, 22.6% on output and 61.3% on cached input. The generation is therefore best read as an Astra price correction with a token Sol refresh attached.**
+
+| Model | Input / 1M | Output / 1M | Cached / 1M |
+|---|---|---|---|
+| `gpt-6.1-sol` (previous) | $1.86 | $9.30 | $0.10 |
+| `gpt-6.2-sol` (new) | $1.80 | $9.20 | $0.10 |
+| change | −3.2% | −1.1% | 0.0% |
+| `gpt-6-astra` (previous) | $9.30 | $46.50 | $0.93 |
+| `gpt-6.2-astra` (new) | $7.30 | $36.00 | $0.36 |
+| change | −21.5% | −22.6% | −61.3% |
+
+The cached-input line is the one nobody checks. `gpt-6-astra` cached at $0.93 against a $9.30 input price — a 90% discount. `gpt-6.2-astra` caches at $0.36 against $7.30 — a 95.1% discount, and an absolute price 61% lower. For an agent that re-sends the same 90,000-token repository prefix on every step, that single line changes the bill by more than the input price does.
+
+> **Key insight**: Astra cached input fell from $0.93 to $0.36 per 1M tokens (−61.3%) while its input price fell only 21.5%. Cache-heavy agent loops benefit roughly three times more from this generation than cache-cold chat traffic does.
+
+## Is `gpt-6.2-astra` still five times `gpt-6.2-sol`?
+
+**No. The published prices give 4.06x on input ($7.30 ÷ $1.80), 3.91x on output ($36.00 ÷ $9.20) and 3.60x on cached input ($0.36 ÷ $0.10). For the previous generation those same three ratios were 5.00x, 5.00x and 9.30x.**
+
+| Ratio | GPT-6 generation | GPT-6.2 generation | Direction |
+|---|---|---|---|
+| Astra ÷ Sol, input | 5.00x | 4.06x | narrower |
+| Astra ÷ Sol, output | 5.00x | 3.91x | narrower |
+| Astra ÷ Sol, cached | 9.30x | 3.60x | much narrower |
+| Astra ÷ Sol, typical mixed call | 5.00x | 3.94x–3.96x | narrower |
+
+The gap narrowing does not make Astra cheap. A 3.95x premium is still a 3.95x premium, and it is the number that decides routing. What it does change is the threshold: a smaller premium means Astra has to be *less* better before it pays for itself.
+
+## Where do the two models sit against the rest of the catalog?
+
+**Sol sits in the value-flagship band, level with `claude-sonnet-5-5` and below `gpt-5.6-sol`. Astra sits in the max tier but now below the previous max tier, and its output price ($36.00) is already under `gpt-6-astra` ($46.50) and close to `gpt-5.6-sol` ($37.12).**
+
+| Model | Input / 1M | Output / 1M | Cached / 1M | Band |
+|---|---|---|---|---|
+| `claude-haiku-5-5` | $0.01 | $0.50 | $0.01 | budget |
+| `deepseek-v4-flash` | $0.30 | $1.20 | $0.01 | budget |
+| `gpt-5.6-luna` | $0.93 | $7.44 | $0.09 | budget-plus |
+| `gemini-4-argon` | $1.64 | $8.20 | $0.08 | mid |
+| **`gpt-6.2-sol`** | **$1.80** | **$9.20** | **$0.10** | **flagship value** |
+| `claude-sonnet-5-5` | $1.86 | $9.30 | $0.10 | flagship value |
+| `qwen3.8-max` | $2.00 | $6.00 | $0.25 | output-cheap |
+| `kimi-k3.1-pro` | $2.10 | $10.60 | $0.21 | flagship value |
+| `gpt-5.6-sol` | $4.64 | $37.12 | $0.46 | previous flagship |
+| **`gpt-6.2-astra`** | **$7.30** | **$36.00** | **$0.36** | **max** |
+| `gpt-6-astra` | $9.30 | $46.50 | $0.93 | previous max |
+
+Two rows are worth pointing at. `qwen3.8-max` charges $6.00 for output against Sol's $9.20 while costing 11% more on input — on output-heavy work it wins on price, and it should be in any honest bake-off against Sol. And `gpt-5.6-sol` now costs 2.6x Sol on input and 4.0x on output: if you migrated to GPT-6 in November and skipped 6.2, the delta is larger than the version number suggests.
+
+## What does a real workload cost on each?
+
+**Modelled on three concrete request shapes: a chat turn (2,000 input, 1,400 cached, 350 output), an agent session (120,000 input, 90,000 cached, 6,000 output) and a document generation job (12,000 input, 2,000 cached, 3,500 output). Prices are the live rates above; arithmetic is `fresh_input × input_price + cached_input × cache_price + output × output_price`.**
+
+### 1,000 chat turns (2,000 in / 1,400 cached / 350 out)
+
+| Model | Cost per 1,000 turns |
+|---|---|
+| `claude-haiku-5-5` | $0.20 |
+| `deepseek-v4-flash` | $0.61 |
+| `qwen3.8-max` | $3.65 |
+| `gemini-4-argon` | $3.97 |
+| **`gpt-6.2-sol`** | **$4.44** |
+| `claude-sonnet-5-5` | $4.51 |
+| `gpt-6.1-sol` | $4.51 |
+| `kimi-k3.1-pro` | $5.26 |
+| **`gpt-6.2-astra`** | **$17.48** |
+| `gpt-6-astra` | $23.16 |
+
+A 70% cache hit rate on a chat-shaped turn makes Sol's cached line do real work: 1,400 of 2,000 input tokens bill at $0.10 instead of $1.80. That is why Sol lands 1.6% under `claude-sonnet-5-5` even though the two look price-identical on the front page.
+
+### 100 agent sessions (120,000 in / 90,000 cached / 6,000 out)
+
+| Model | Cost per 100 sessions | Per session |
+|---|---|---|
+| `claude-haiku-5-5` | $0.42 | $0.0042 |
+| `deepseek-v4-flash` | $1.71 | $0.0171 |
+| `gemini-4-argon` | $10.58 | $0.1058 |
+| **`gpt-6.2-sol`** | **$11.82** | **$0.1182** |
+| `qwen3.8-max` | $11.85 | $0.1185 |
+| `claude-sonnet-5-5` | $12.06 | $0.1206 |
+| `gpt-6.1-sol` | $12.06 | $0.1206 |
+| `kimi-k3.1-pro` | $14.55 | $0.1455 |
+| **`gpt-6.2-astra`** | **$46.74** | **$0.4674** |
+| `gpt-6-astra` | $64.17 | $0.6417 |
+
+This is the shape that separates the two generations. On 100 sessions the ASTRA bill drops $17.43 (27.2%) purely from price, before any quality argument. On Sol the same 100 sessions drop $0.24.
+
+### 1,000 document generations (12,000 in / 2,000 cached / 3,500 out)
+
+| Model | Cost per 1,000 documents |
+|---|---|
+| `claude-haiku-5-5` | $1.87 |
+| `deepseek-v4-flash` | $7.22 |
+| `qwen3.8-max` | $41.50 |
+| `gemini-4-argon` | $45.26 |
+| **`gpt-6.2-sol`** | **$50.40** |
+| `claude-sonnet-5-5` | $51.35 |
+| `gpt-6.1-sol` | $51.35 |
+| `kimi-k3.1-pro` | $58.52 |
+| **`gpt-6.2-astra`** | **$199.72** |
+| `gpt-6-astra` | $257.61 |
+
+Output-heavy work flips one row: `qwen3.8-max` at $41.50 undercuts Sol by 17.7%, because its 3x output multiplier beats Sol's 5.11x. Astra is 3.96x Sol here — the closest of the three shapes to its nominal 4.06x input ratio, because document generation barely caches.
+
+> **Key insight**: The Astra-to-Sol ratio is not one number. It is 3.94x on chat, 3.95x on agent sessions and 3.96x on document generation — stable enough to use as a routing multiplier, and stable precisely because both models carry similar output multipliers.
+
+## How much does prompt caching change the answer?
+
+**A lot, and asymmetrically. On the 90,000-token agent prefix, moving from a cold cache to a full hit cuts Sol from $0.2712 to $0.1182 per session (−56.4%) and Astra from $1.0920 to $0.4674 (−57.2%). Astra still costs 3.95x Sol at any hit rate — caching lowers both bills by the same proportion, so it does not close the gap.**
+
+| Prefix cache hit rate | `gpt-6.2-sol` per session | `gpt-6.2-astra` per session |
+|---|---|---|
+| 0% (cold) | $0.2712 | $1.0920 |
+| 50% | $0.1947 | $0.7797 |
+| 75% | $0.1564 | $0.6236 |
+| 90% | $0.1335 | $0.5299 |
+| 100% | $0.1182 | $0.4674 |
+
+The practical reading: caching is a way to shrink the absolute bill, not a way to make the expensive model competitive. If a 75% hit rate saves 42% on Sol, it saves 43% on Astra, and the ratio survives. Anyone who claims caching "makes Astra affordable" is comparing a cached Astra against an uncached Sol — a fair comparison only for a workload that cannot cache.
+
+## Which one should I use?
+
+**Use `gpt-6.2-sol` as the default for everything synchronous and high-volume. Use `gpt-6.2-astra` only where Sol demonstrably fails on that task class — and prove the failure rate with numbers, because the break-even is stricter than most teams assume.**
+
+The break-even is pure arithmetic. Astra costs 3.95x Sol per session, so Astra is only the cheaper path to a *solved* task when Sol's first-pass success rate falls below about 25%:
+
+```
+cost per solved task, Sol   = $0.1182 / p
+cost per solved task, Astra = $0.4674 / q
+
+Astra wins when 0.4674 / q < 0.1182 / p  ->  q > 3.95 p
+with q near 1.0,  p must be < 0.253
+```
+
+If Sol solves 80% of tasks first time, Astra would need a 316% success rate to compete on cost. It cannot. Astra is justified by *failure cost* — a human re-doing an hour of work, a broken deploy, a missed contract clause — not by per-token arithmetic.
+
+| Workload | Model | Why |
+|---|---|---|
+| Support replies, FAQ, chat | Sol | 70%+ cache hit, 3.9x cheaper |
+| RAG answer synthesis | Sol | input-dominated, cache-heavy |
+| Classification, extraction at volume | Sol | short output, cost scales with volume |
+| Single code review | Sol | one pass, cheap retry |
+| Long-form report generation | Sol first | output-heavy; `qwen3.8-max` is worth a bake-off |
+| Multi-hour autonomous agent run | Astra | one failed run costs more than the premium |
+| Contract, compliance and research output | Astra | error cost dwarfs token cost |
+| Retry after Sol fails validation | Astra | pay the premium on the minority |
+
+Mixing is cheap to run because both IDs share one key and one balance. On the agent shape, escalating 5% of sessions to Astra costs 1.148x an all-Sol baseline; 10% costs 1.295x; 20% costs 1.591x. A 10% escalation budget for a measurable quality gain is usually the right trade, and it is a single routing rule away.
+
+## How do I switch from GPT-6.1 to GPT-6.2?
+
+**Change the model string. That is the entire migration: same base URL, same key, same balance, same OpenAI-compatible request shape. `gpt-6.1-sol` becomes `gpt-6.2-sol`, `gpt-6-astra` becomes `gpt-6.2-astra`, and prices update automatically because billing is per token.**
+
+```bash
+# export TOKENPAPA_API_KEY first, then:
+
+curl https://tokenpapa.ai/v1/chat/completions \
+  --oauth2-bearer "$TOKENPAPA_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gpt-6.2-sol",
+    "messages": [
+      {"role": "system", "content": "You review pull requests. Reply with findings only."},
+      {"role": "user", "content": "Review this diff for race conditions: ..."}
+    ],
+    "max_completion_tokens": 1200
+  }'
+```
+
+```python
+from openai import OpenAI
+
+client = OpenAI(
+    api_key="sk-...",
+    base_url="https://tokenpapa.ai/v1",
+)
+
+resp = client.chat.completions.create(
+    model="gpt-6.2-sol",          # or "gpt-6.2-astra"
+    messages=[{"role": "user", "content": "Summarise this incident report: ..."}],
+    max_completion_tokens=1200,   # keep this, not max_tokens
+)
+
+print(resp.choices[0].message.content)
+print(resp.usage)                 # check cached tokens and reasoning tokens
+```
+
+### The GPT-6 family contract, and how much of it applies here
+
+The GPT-6 generation was verified on this platform in November 2026 to use the reasoning-style contract: `max_tokens` returns HTTP 400 `unsupported_parameter` and must be replaced with `max_completion_tokens`; any `temperature` other than the default returns HTTP 400 `unsupported_value` and must be omitted rather than set to 1.
+
+**Be precise about what that means for 6.2.** Those two errors were confirmed on `gpt-6.1-sol` and `gpt-6-astra`, not re-tested on the 6.2 IDs in this pass — the model endpoints require a key, and this analysis is based on published pricing data. The 6.2 IDs sit in the same family on the same endpoint type in the catalog, so the same contract is the likely behaviour, but treat it as a hypothesis to confirm on the first request:
+
+1. Send one 1-token request with `max_completion_tokens` and no `temperature`.
+2. If it succeeds, keep the client as-is and move on.
+3. If it 400s, read the error string — it names the offending parameter.
+
+The cost of being wrong here is one failed request, which is why it belongs at the top of the migration list rather than at the bottom.
+
+## How do I keep the bill predictable?
+
+**Three controls, in order of impact: cap `max_completion_tokens`, keep a stable prefix so caching hits, and read `usage` on every request instead of estimating. On these two models an uncapped reasoning loop is billed at $9.20 or $36.00 per 1M tokens, which is how a "cheap" model produces an expensive invoice.**
+
+- **Cap output explicitly.** There is no default ceiling you can rely on. A review task that needs 1,200 tokens should send `max_completion_tokens: 1200`.
+- **Log `usage` per call.** Record `prompt_tokens`, `completion_tokens`, `prompt_tokens_details.cached_tokens` and any reasoning token field. Reconcile against the invoice once a month; the two should match to the token.
+- **Put the static part of the prompt first.** Caching is prefix-based. A timestamp, a random request ID or a reordered tool list at the top of the system message drops the hit rate to zero and hands back the 94% discount.
+- **Set a per-session budget, not a per-request one.** Agent sessions are where costs compound: 60% of an agent bill is usually re-sent history, and the fix is retrieval (send a 2,000-token slice, not the whole file), not a cheaper model. The long-context analysis in [this breakdown of 500K-token workloads](/en/docs/blog/llm-context-window-cost-comparison-2026) quantifies that trade.
+
+Existing readers of the RAG selection guide should note one change: at $1.80 input with a $0.10 cache price, Sol is now the cheapest flagship-class option in an input-dominated pipeline on this platform. The earlier ranking in [which model to use for RAG](/en/docs/blog/best-llm-for-rag-applications-2026) was computed on the November price sheet and should be re-read with the numbers above.
+
+## What this article does not verify
+
+Being explicit, because a pricing page invites over-reading:
+
+- **No benchmark claims.** Nothing here says 6.2 is smarter than 6.1. The platform catalog did not publish scores for either ID at the time of writing, so no score is quoted. Price is not quality.
+- **No parameter counts, context windows or training details.** Absent from the catalog; not invented here.
+- **No launch date or availability windows beyond the pricing data.** What is verified is that both IDs are listed, priced and enabled on the `default` group on 2026-12-15.
+- **The API-contract section is inherited, not re-tested.** It is labelled as such above. Verify it with one request before a rollout.
+- **Prices are per token and move.** Check [the live pricing page](https://tokenpapa.ai/pricing) before you commit a budget; the figures here are a dated snapshot.
+
+---
+
+## FAQ
+
+### How much does `gpt-6.2-sol` cost?
+
+**$1.80 per 1M input, $9.20 per 1M output, $0.10 per 1M cached input.** That is 3.2% cheaper on input and 1.1% cheaper on output than `gpt-6.1-sol`. The output multiplier is 5.11x and the cache discount is 94.4%.
+
+### How much does `gpt-6.2-astra` cost?
+
+**$7.30 per 1M input, $36.00 per 1M output, $0.36 per 1M cached input.** Against `gpt-6-astra` at $9.30 / $46.50 / $0.93 that is 21.5% cheaper on input, 22.6% cheaper on output and 61.3% cheaper on cached input.
+
+### Is Astra still five times Sol?
+
+No. The gap is **4.06x on input, 3.91x on output and 3.60x on cached input**, down from exactly 5.00x on both sides last generation. A typical mixed workload lands at 3.94x to 3.96x per call, which is the multiplier to use in a routing model.
+
+### Which one should I actually use?
+
+`gpt-6.2-sol` by default: chat, RAG, extraction, code review, classification. Route to `gpt-6.2-astra` where Sol fails — with a 3.95x premium, Astra is only cheaper per solved task when Sol first-pass success is under about 25%, so justify it by failure cost, not token cost.
+
+### Do I need a new API key?
+
+No. Both IDs run on the same OpenAI-compatible key and balance at `https://tokenpapa.ai/v1`. Change the model string and pricing updates per token; there is no plan or quota change.
+
+---
+
+## Start
+
+Both models are live now. Read the current rates at [https://tokenpapa.ai/pricing](https://tokenpapa.ai/pricing), create a key at [https://tokenpapa.ai/keys](https://tokenpapa.ai/keys) if you do not have one, and point `base_url` at `https://tokenpapa.ai/v1`. New here? [Register](https://tokenpapa.ai/register) and use the same key for every model on the platform — no per-vendor accounts, no separate billing.
+
+*Last updated 2026-12-15. Prices read from TokenPAPA's live pricing data on that date and cross-checked against the public pricing page. Cost tables are arithmetic on those prices, not benchmarks. The Astra-to-Sol ratios quoted in this article are computed, not published.*
