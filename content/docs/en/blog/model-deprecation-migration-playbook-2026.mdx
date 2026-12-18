@@ -1,0 +1,266 @@
+---
+title: "LLM Model Deprecation: The 2026 Migration Playbook"
+description: "Models get retired and the replacement is priced as a new product. 12 real generation pairs on TokenPAPA, cost deltas per 1,000 calls, and the 400s to expect."
+date: 2026-12-17
+authors: [tokenpapa]
+category: "Pricing Analysis"
+keywords: ["llm model deprecation", "model deprecation migration", "llm api model retirement", "llm version pinning", "switch llm model without breaking", "llm api backward compatibility", "cheapest replacement model", "llm model alias", "llm cost after model upgrade", "tokenpapa model migration"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-17 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;LLM Model Deprecation: The 2026 Migration Playbook&quot;,&quot;description&quot;:&quot;A model retirement is a repricing event. Across 12 real generation pairs on TokenPAPA, 5 replacements cost more per call than the model they replaced, 1 was unchanged and 6 were cheaper. Gemini 3.5 Flash to 3.8 Flash cuts input 48.8 percent but raises output 155.9 percent, which flips the bill from a 20 percent saving to a 32 percent increase at realistic output lengths.&quot;,&quot;datePublished&quot;:&quot;2026-12-17&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/en/docs/blog/model-deprecation-migration-playbook-2026&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Does a newer model always cost less than the one it replaces?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;No. Of 12 generation pairs measured on TokenPAPA in December 2026, 5 replacements cost more per call than the model they replaced, 1 was unchanged and 6 were cheaper. qwen3.7-plus to qwen4-max is 5.8 times the per-call cost, and minimax-m3.1-flash to minimax-m4 is 4.8 times.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How do I keep a model from being silently swapped under me?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Send the exact lowercase model ID, never a family alias, and pin it in your own code rather than reading it from a remote config you do not version. Then assert the model field echoed back in the response. On TokenPAPA the response model field carries a dated snapshot identifier, which is a free drift detector.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Why did my bill go up after switching to a cheaper model?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Because the input rate fell and the output multiplier rose. gemini-3.8-flash is 48.8 percent cheaper on input than gemini-3.5-flash, but its output multiplier is 5.00 times against 1.00 times, so the crossover is 580 output tokens per call. At 1,200 output tokens a normal summary or review, the newer model is 31.7 percent more expensive per call. Price at your own shape, not at the rate sheet.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;What is the first thing to check before migrating a production model?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Compare the output multiplier and the cache discount, not the input price. gemini-3.5-flash charges 1.00 times its input price for output tokens with a 90 percent cache discount; gemini-3.8-flash charges 5.00 times with the same 90 percent discount. That single change makes the newer model 31.7 percent more expensive at 1,200 output tokens per call.&quot;}}]}" />
+
+# LLM Model Deprecation: The 2026 Migration Playbook
+
+**When a model you pinned gets retired, what arrives in its place is a new product with a new price, not a version bump. Across 12 real generation pairs on TokenPAPA, 6 replacements cost less per call than the model they replaced, 1 was unchanged, and 5 cost more — the worst was 5.8 times the old bill.**
+
+The dangerous ones are not the 5.8x jumps. A 5.8x increase shows up on the first invoice and gets escalated. The dangerous ones are the migrations that *look* like a price cut because the input rate fell 49%, while the output multiplier quietly went from 1.00x to 5.00x and turned a 20% saving into a 32% increase. That is `gemini-3.5-flash` → `gemini-3.8-flash`, and it is the case study this page is built around.
+
+Every price below was read from TokenPAPA's public pricing endpoint on **2026-12-17**. The workload is fixed so the comparisons are honest: **40,000 requests a month, 5,000 input tokens and 1,200 output tokens per request, 70% cache hit on input.** Change those four numbers and some rows reorder — that is the point of the last two sections.
+
+> **What this page does not claim**: benchmark scores, parameter counts, context windows or release dates for these models. Those are not in the platform catalog, so they are not asserted here. What is asserted is the arithmetic: rates, multipliers, cache discounts, and per-call cost at a stated workload.
+
+---
+
+## What actually happens when a model is retired?
+
+**The old ID stops routing. Your requests either fail loudly with `model_not_found`, or your client silently falls back to a different model. The replacement has its own rates, its own output multiplier and its own cache discount, and none of those three have to match the model they replaced.**
+
+There is no "same price, better model" convention. Model families are repriced at every generation, in both directions — the same platform that cut Claude Opus input by 30.3% between 4.6 and 5.5 raised MiniMax M3.1 Flash to M4 by 400% on input. Retirements happen to land on both kinds of generation, so the only safe assumption is that the number changed and you have to look.
+
+Three separate prices move independently, and most teams only track the first one:
+
+| What moved | Tracked by most teams | Effect on a real bill |
+|---|---|---|
+| Input rate per 1M tokens | Yes | Moderate |
+| Output multiplier (output ÷ input) | Rarely | **Dominant** on output-heavy work |
+| Cache discount (1 − cache ÷ input) | Almost never | **Dominant** on agent and RAG work |
+
+Note that none of these three is "the price". On a RAG workload that is 94% input, the input rate is nearly the whole bill. On a report-writing workload that is 40% output, the input rate is a rounding error and the multiplier is the bill. One model swap can move you from one regime to the other.
+
+## How much more does the replacement cost?
+
+**Per 1,000 calls at 5,000 input / 1,200 output tokens with 70% cache hit, the 12 pairs range from a 43.1% saving (`claude-sonnet-4-6` → `claude-sonnet-5-5`) to a 479.4% increase (`qwen3.7-plus` → `qwen4-max`). Five of the twelve are increases.**
+
+| Migration | Old $/1,000 | New $/1,000 | Change | Old $/month | New $/month |
+|---|---:|---:|---:|---:|---:|
+| `claude-sonnet-4-6` → `claude-sonnet-5-5` | $25.12 | **$14.30** | **−43.1%** | $1,004.80 | **$572.00** |
+| `qwen3.7-plus` → `qwen3.8-flash` | $1.44 | **$0.83** | **−42.0%** | $57.44 | **$33.30** |
+| `kimi-k3` → `kimi-k3.1-pro` | $24.52 | **$16.61** | **−32.3%** | $980.94 | **$664.20** |
+| `claude-opus-4-6` → `claude-opus-5-5` | $41.92 | **$28.60** | **−31.8%** | $1,676.76 | **$1,144.00** |
+| `gpt-6-astra` → `gpt-6.2-astra` | $73.00 | **$55.41** | **−24.1%** | $2,920.20 | **$2,216.40** |
+| `gpt-6.1-sol` → `gpt-6.2-sol` | $14.30 | $14.09 | −1.5% | $572.00 | $563.60 |
+| `deepseek-v4-flash` → `deepseek-v4.1-flash` | $1.93 | $1.93 | 0.0% | $77.00 | $77.00 |
+| `gemini-3.5-flash` → `gemini-3.8-flash` | $3.70 | $4.87 | +31.7% | $147.81 | $194.68 |
+| `glm-5.1` → `glm-5.4` | $6.05 | $8.22 | +36.0% | $241.86 | $329.00 |
+| `kimi-k2.6` → `kimi-k3.1-pro` | $7.19 | $16.61 | +131.1% | $287.44 | $664.20 |
+| `minimax-m3.1-flash` → `minimax-m4` | $1.05 | $5.09 | +384.3% | $42.08 | $203.80 |
+| `qwen3.7-plus` → `qwen4-max` | $1.44 | $8.32 | +479.4% | $57.44 | $332.80 |
+
+Two rows deserve attention because they are counter-intuitive.
+
+**`kimi-k2.6` → `kimi-k3.1-pro` is not automatically the right migration.** It is a +131.1% increase at this shape, while `kimi-k3` → `kimi-k3.1-pro` is a 32.3% saving. K3.1 Pro sits between the two predecessors in price. If your production traffic is on K2.6 and the retirement notice names K3.1 Pro as the successor, budget 2.3x. If it is on K3, budget a 32% saving. Same target model, opposite direction.
+
+**`deepseek-v4-flash` → `deepseek-v4.1-flash` costs exactly the same.** Both are $0.30 / $1.20 / $0.01. This is the only pair in the set where the migration is free, and it is worth knowing which generation bumps are repricings versus which are not — the flat ones are the ones you can move on a Friday.
+
+## Why did the replacement get cheaper per token and more expensive per call?
+
+**Because `gemini-3.8-flash` cut input 48.8% but raised output 155.9%, and the crossover is at 580 output tokens per call. Below 580 you save money; above it you pay more. Most production workloads sit above it.**
+
+| Per 1,000 calls, 5,000 input / 70% cache | `gemini-3.5-flash` | `gemini-3.8-flash` | Change |
+|---|---:|---:|---:|
+| 300 output tokens | $2.60 | **$2.08** | **−20.3%** |
+| 600 output tokens | $2.97 | $3.01 | +1.3% |
+| 1,200 output tokens | **$3.70** | $4.87 | +31.7% |
+| 2,400 output tokens | **$5.15** | $8.59 | +66.8% |
+
+The arithmetic is short enough to check by hand. With 5,000 input at a 70% hit rate, the input side falls from $2.2415 to $1.1470 per 1,000 calls — a saving of $1.0945. The output side rises by $1.889 per 1,000 output tokens. Divide and the crossover lands at 580 output tokens per call. A support reply, a classification label or a short JSON extraction sits below it. A summary, a report section or a code review sits above it.
+
+This is the migration failure mode worth naming: **the price sheet you compared was per token, and your workload is per call.** A 48.8% input cut reads as unambiguously good until you multiply it by your actual output length.
+
+## Which price actually changed — the rate or the multiplier?
+
+**Usually the multiplier. `claude-haiku-5-5` charges 50.00x its input price for output; `qwen4-max` charges 2.94x. That spread is 17 times wider than any input-rate difference between them, and it decides the ranking on any output-heavy workload.**
+
+| Model | Input / 1M | Output / 1M | Cached / 1M | Output multiplier | Cache discount |
+|---|---:|---:|---:|---:|---:|
+| `claude-haiku-5-5` | $0.01 | $0.50 | $0.01 | **50.00x** | **0.00%** |
+| `gemini-3.5-flash` | $1.2115 | $1.2115 | $0.1212 | **1.00x** | 90.00% |
+| `qwen4-max` | $1.60 | $4.70 | $0.08 | 2.94x | 95.00% |
+| `glm-5.4` | $1.24 | $4.40 | $0.31 | 3.55x | **75.00%** |
+| `minimax-m4` | $0.80 | $3.10 | $0.05 | 3.88x | 93.75% |
+| `deepseek-v4-flash` | $0.30 | $1.20 | $0.01 | 4.00x | 96.67% |
+| `qwen3.8-flash` | $0.12 | $0.50 | $0.015 | 4.17x | 87.50% |
+| `claude-sonnet-5-5` | $1.86 | $9.30 | $0.10 | 5.00x | 94.62% |
+| `claude-opus-5-5` | $3.72 | $18.60 | $0.20 | 5.00x | 94.62% |
+| `gemini-3.8-flash` | $0.62 | $3.10 | $0.062 | **5.00x** | 90.00% |
+| `kimi-k3.1-pro` | $2.10 | $10.60 | $0.21 | 5.05x | 90.00% |
+| `gpt-6.2-sol` | $1.80 | $9.20 | $0.10 | 5.11x | 94.44% |
+| `gpt-6.2-astra` | $7.30 | $36.00 | $0.36 | 4.93x | 95.07% |
+
+Three observations that only appear when you read both columns:
+
+**A 50x multiplier can still be the cheapest option.** `claude-haiku-5-5` has the worst output ratio on the platform and is still $26.00 a month at 40,000 requests, because $0.01 input against $0.50 output at this shape works out to $0.65 per 1,000 calls. The multiplier is a ratio, and ratios only mean something next to the base it multiplies.
+
+**A 0% cache discount on a model with a $0.01 input price is irrelevant.** `claude-haiku-5-5` caches at $0.01 — the same as its input. There is nothing to discount. The same 0% discount on a model with a $1.86 input price would be a serious loss; on haiku it costs nothing because the denominator is already tiny.
+
+**A 75% cache discount is a warning, not a feature.** `glm-5.4` caches at $0.31 against a $1.24 input price — the weakest discount in this table once you set aside `claude-haiku-5-5`, whose 0% is meaningless because its input price is already $0.01. The practical effect: a 100,000-token cached prefix costs $0.001 on `deepseek-v4-flash` and $0.031 on `glm-5.4`. That is 31 times more for the cached prefix, even though `glm-5.4`'s input rate is only 4.1 times higher than deepseek's. The discount ratio, not the rate, sets that gap.
+
+## What breaks silently when you swap the model?
+
+**Two of the six contract differences we measured fail with HTTP 200 and an empty or malformed body. Those are the ones that reach production.** The other four return 400 and get caught in staging.
+
+Measured on TokenPAPA's OpenAI-compatible endpoint in November and December 2026:
+
+| Change | What the platform returned | Failure shape |
+|---|---|---|
+| Uppercase model ID (`GLM-5.4` instead of `glm-5.4`) | `model_not_found` | Loud — 4xx |
+| `max_tokens` sent to the GPT-6 family | Rejected; the family wants `max_completion_tokens` | Loud — 400 |
+| Non-default `temperature` sent to the GPT-6 family | Rejected | Loud — 400 |
+| `reasoning_effort: "none"` sent to `glm-5.4` | 400 — "Model does not support disabling thinking. Please use low, high, or max." | Loud — 400 |
+| Small `max_tokens` on a reasoning model | **200 OK**, `content: ""`, `reasoning_tokens` equal to `max_tokens`, `finish_reason: "stop"` | **Silent** |
+| `response_format: json_schema` on `minimax-m4` | **200 OK**, markdown bullets instead of JSON, `finish_reason: "stop"` | **Silent** |
+
+The reasoning-token case is the expensive one. On reasoning-family models, thinking tokens are billed *inside* `max_tokens`. Set `max_tokens: 32` on a summarisation call and the model spends all 32 tokens thinking, returns an empty string, and reports success. Your code stores an empty answer, your retry logic does not fire because there was no error, and your dashboard shows a healthy 200 rate. You pay for the tokens either way.
+
+The `response_format` case is the other one. `minimax-m4` accepts the parameter and ignores it: HTTP 200, `finish_reason: "stop"`, and the body is markdown instead of the JSON your parser expects. If you migrated from a model that honoured `json_schema` and only checked status codes, this lands in production.
+
+## How do you migrate a pinned model without a bill surprise?
+
+**Eight checks, in this order. The first three take about twenty minutes and catch most of the damage; the rest are the parts that only pay off the second time you do this.**
+
+**1. Price the replacement at your own token shape, not at the rate sheet.** Take your last 30 days of `prompt_tokens` and `completion_tokens`, compute the average input and output length per request, and apply that shape to both models. The Gemini pair above is the proof that the rate sheet alone is misleading.
+
+**2. Compare the output multiplier and the cache discount, not the input rate.** If the multiplier rises, your output-heavy paths get more expensive even when input falls. If the discount falls, your agent paths get more expensive even when both rates fall.
+
+**3. Take the exact lowercase ID from the catalog, not from the announcement.** Model IDs on the platform are lowercase and case-sensitive; an uppercase ID returns `model_not_found`. Never migrate to a family alias — an alias is the mechanism by which your model gets swapped without you deciding it.
+
+**4. Diff the request contract before the prompt.** Which parameters does the new model reject outright (`max_tokens` on GPT-6, `temperature` off-default on GPT-6, `reasoning_effort: "none"` on glm-5.4), and which does it accept and ignore (`json_schema` on minimax-m4)? Rejections are cheap; accept-and-ignore is not.
+
+**5. Run a 200-item golden set on both models and score outputs, not statuses.** Schema validity, exact-match on extracted fields, refusal rate. A model that returns 200 with 3% schema failures is a worse migration than one that returns 500 and forces you to fix the client.
+
+**6. Canary 5% of traffic for 48 hours with per-model cost attribution.** Split by model ID in your logs, not by date. A 5% canary at the wrong shape is invisible in the aggregate and obvious per model.
+
+**7. Re-check your `max_tokens` floors.** If the replacement is a reasoning model, a floor that was generous on a non-reasoning model can truncate the answer to nothing, because thinking is billed inside the budget.
+
+**8. Keep the old ID callable for rollback, and record its exact name.** You cannot roll back to a model whose ID you did not write down. If the platform still routes it, keep a pinned variable for it until the retirement date passes.
+
+## How do you detect a silent model swap in code?
+
+**Assert the model string the API echoes back, and log tokens per request. The response `model` field on TokenPAPA carries a dated snapshot identifier, so a mismatch is a free drift alarm — and a per-request token log turns "the bill went up" into "the output length went up on this path, on this date".**
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://tokenpapa.ai/v1",
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+)
+
+PINNED = "gpt-6.2-sol"          # exact lowercase ID, never a family alias
+
+resp = client.chat.completions.create(
+    model=PINNED,
+    messages=[
+        {"role": "system", "content": "You summarise incident reports. Reply in JSON."},
+        {"role": "user", "content": incident_text},
+    ],
+    max_tokens=900,             # reasoning models bill thinking inside this budget
+    temperature=1,              # GPT-6 family rejects non-default values
+)
+
+# 1. Drift check: the echoed model must start with what we pinned.
+served = resp.model
+assert served.startswith(PINNED), f"model drift: asked {PINNED}, served {served}"
+
+# 2. Cost ledger: per-request tokens, split cached vs fresh.
+u = resp.usage
+cached = getattr(u.prompt_tokens_details, "cached_tokens", 0) or 0
+record(
+    model=served,
+    prompt_tokens=u.prompt_tokens,
+    cached_tokens=cached,
+    fresh_tokens=u.prompt_tokens - cached,
+    completion_tokens=u.completion_tokens,
+)
+
+# 3. Empty-body guard: a 200 with no content is a reasoning-budget overrun,
+#    not a success. Treat it as an error.
+if not (resp.choices[0].message.content or "").strip():
+    raise RuntimeError(
+        f"empty completion from {served} "
+        f"(completion_tokens={u.completion_tokens}) - raise max_tokens"
+    )
+```
+
+Three guards, three different failure modes. The assertion catches a swap. The ledger catches a shape change — if `completion_tokens` per request jumps 40% the week a new model lands, you found the migration's cost before finance did. The empty-body check catches the silent reasoning overrun, which is the only one of the three that would otherwise cost you money with no error anywhere in the stack.
+
+On the aggregate side, the number to watch is **cost per completed task**, not cost per token. A cheaper model that needs 1.4 attempts per task is not cheaper. Track `attempts × cost_per_call` per task class and the migration question answers itself.
+
+## What does this look like across the whole catalog?
+
+**At 40,000 requests a month and this shape, the spread from `claude-haiku-5-5` at $26.00 to `gpt-6-astra` at $2,920.20 is 112x. Any migration that moves you between tiers is worth more engineering time than any prompt optimisation inside a tier.**
+
+| Tier | Models at this workload | Monthly |
+|---|---|---:|
+| Budget | `claude-haiku-5-5`, `qwen3.8-flash`, `minimax-m3.1-flash` | $26 – $42 |
+| Value | `qwen3.7-plus`, `deepseek-v4-flash`, `deepseek-v4.1-flash` | $57 – $77 |
+| Mid | `gemini-3.5-flash`, `gemini-3.8-flash`, `minimax-m4`, `glm-5.1` | $148 – $242 |
+| Upper-mid | `kimi-k2.6`, `glm-5.4`, `qwen4-max` | $287 – $333 |
+| Flagship | `gpt-6.2-sol`, `claude-sonnet-5-5`, `kimi-k3.1-pro` | $564 – $664 |
+| Frontier | `claude-opus-5-5`, `gpt-6.2-astra`, `gpt-6-astra` | $1,144 – $2,920 |
+
+The practical use of this table is routing, not selection. Put the 70% of traffic that is short-output on the budget tier, the 25% that needs judgement on the flagship tier, and the 5% that fails both on the frontier tier — that mix usually beats any single-model migration, and it is immune to a retirement notice, because a retirement only takes out one tier.
+
+On TokenPAPA all of these are callable with one key against `https://tokenpapa.ai/v1`, so a routing change is a `model=` argument, not a new vendor integration. Current rates are on the [pricing page](https://tokenpapa.ai/pricing), and the cost-per-request arithmetic in this article is reproducible from the public pricing endpoint.
+
+---
+
+## FAQ
+
+### Does a newer model always cost less than the one it replaces?
+
+**No.** Of the 12 generation pairs measured here, 5 replacements cost more per call than the model they replaced, 1 was unchanged and 6 were cheaper. `qwen3.7-plus` → `qwen4-max` is 5.8x the per-call cost and `minimax-m3.1-flash` → `minimax-m4` is 4.8x, while `claude-sonnet-4-6` → `claude-sonnet-5-5` is a 43.1% saving. Generation number tells you nothing about direction.
+
+### How do I keep a model from being silently swapped under me?
+
+Send the exact lowercase model ID, never a family alias, and pin it in your own versioned code rather than reading it from a remote config you do not control. Then assert the `model` field echoed back in every response — on TokenPAPA it carries a dated snapshot identifier, which is a free drift detector. Log it and alert on change.
+
+### Why did my bill go up after switching to a cheaper model?
+
+Because the input rate fell and the output multiplier rose. `gemini-3.8-flash` is 48.8% cheaper on input than `gemini-3.5-flash`, but its output multiplier is 5.00x against 1.00x, so the crossover is 580 output tokens per call. At 1,200 output tokens — a normal summary or review — the newer model is 31.7% more expensive per call. Price at your own shape, not at the rate sheet.
+
+### What is the first thing to check before migrating a production model?
+
+The output multiplier and the cache discount, in that order. The multiplier decides your ranking on any output-heavy path; the discount decides it on any agent or RAG path that re-sends a stable prefix. Input rate ranks third, and on most production workloads it is not the number that moved.
+
+### Is a retired model's replacement guaranteed to be callable on the same endpoint?
+
+Not guaranteed — check it. In our December 2026 tests all four new models answered on `/v1/messages` as well as the OpenAI-compatible `/v1/chat/completions`, but `POST /v1/messages/count_tokens` returned 404, so exact pre-flight token counting was unavailable. Verify the route you depend on with a one-token request before you move traffic.
+
+---
+
+## Get started
+
+One key, one base URL, every model in this article — so a migration is a line change you can canary in an afternoon rather than a new vendor contract.
+
+- Create an account: [tokenpapa.ai/register](https://tokenpapa.ai/register)
+- Sign in: [tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+- Generate a key: [tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- Console: [tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+- Live rates: [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+
+Base URL for every SDK: `https://tokenpapa.ai/v1`
+
+Related reading: [GPT-6.2 Sol vs Astra pricing](/en/docs/blog/gpt-6-2-sol-vs-astra-2026), [four new reasoning models tested](/en/docs/blog/hy4-flash-minimax-m4-glm-5-4-qwen4-max-tested), [Claude 5.5 pricing](/en/docs/blog/claude-5-5-pricing-comparison-2026), and [what a 500K-token context actually costs](/en/docs/blog/llm-context-window-cost-comparison-2026).
+
+---
+
+*Prices read from TokenPAPA's public pricing endpoint on 2026-12-17. Per-call figures assume 5,000 input and 1,200 output tokens with a 70% cache hit rate; monthly figures assume 40,000 requests. Rates change — re-read the endpoint before you commit a budget.*

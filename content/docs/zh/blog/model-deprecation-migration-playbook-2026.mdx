@@ -1,0 +1,264 @@
+---
+title: "大模型下线迁移指南：换模型为什么会变贵（2026）"
+description: "模型下线不是升级，是重新定价。TokenPAPA 上 12 组真实换代实测：5 组换完更贵、1 组不变、6 组更便宜，最贵一组是原来的 5.8 倍。"
+date: 2026-12-17
+authors: [tokenpapa]
+category: "价格分析"
+keywords: ["大模型下线", "模型迁移", "API 模型弃用", "模型版本锁定", "换模型不让代码崩", "API 向后兼容", "便宜的替代模型", "模型别名", "升级模型后成本", "tokenpapa 模型迁移"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-17 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;大模型下线迁移指南：换模型为什么会变贵（2026）&quot;,&quot;description&quot;:&quot;模型下线等于重新定价。TokenPAPA 上 12 组真实换代实测，按 5000 输入 1200 输出、70 百分比缓存命中计算，5 组换完更贵，1 组不变，6 组更便宜；从 qwen3.7-plus 换 qwen4-max 是 5.8 倍。Gemini 3.5 Flash 换 3.8 Flash 输入降 48.8 百分比，输出涨 155.9 百分比，交叉点在每次 580 输出 token。&quot;,&quot;datePublished&quot;:&quot;2026-12-17&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/zh/docs/blog/model-deprecation-migration-playbook-2026&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;新模型一定比它替代的模型便宜吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;不一定。本次实测的 12 组换代里，5 组换完每次调用更贵，1 组完全不变，6 组更便宜。qwen3.7-plus 换 qwen4-max 是 5.8 倍，minimax-m3.1-flash 换 minimax-m4 是 4.8 倍，而 claude-sonnet-4-6 换 claude-sonnet-5-5 反而省 43.1 百分比。代次号不能推断涨跌方向。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;怎么防止模型被悄悄换掉？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;写完整的小写模型 ID，不要用系列别名，并把它锁在自己可版本化的代码里，不要从不受控的远程配置读取。然后校验响应里回传的 model 字段：TokenPAPA 会返回带日期的快照标识，等于免费的漂移检测器，变了就告警。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;换成更便宜的模型，账单为什么反而涨了？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;因为输入单价降了，输出倍率涨了。gemini-3.8-flash 输入比 3.5-flash 便宜 48.8 百分比，但输出倍率从 1.00 倍变成 5.00 倍，交叉点在每次 580 个输出 token。按 1200 输出 token 计算，新模型每次调用贵 31.7 百分比。要按自己的输入输出结构算，不能只看价目表。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;迁移生产模型前第一件要检查什么？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;先比输出倍率和缓存折扣，再比输入单价。输出倍率决定输出密集型的排名，缓存折扣决定 Agent 和 RAG 长前缀场景的排名，输入单价排第三，而且往往根本不是那次变动里真正动了的数字。&quot;}}]}" />
+
+# 大模型下线迁移指南：换模型为什么会变贵
+
+**模型下线不是版本升级，是一次重新定价。TokenPAPA 上 12 组真实换代，按 4 万次请求/月、每次 5000 输入 + 1200 输出、70% 缓存命中计算：6 组换完更便宜，1 组完全不变，5 组更贵 —— 最狠的一组是原账单的 5.8 倍。**
+
+真正危险的不是那 5.8 倍。涨 5.8 倍当月就会有人来找你。危险的是那些**看起来像降价**的迁移：输入单价降了 48.8%，输出倍率同时从 1.00 倍变成 5.00 倍，于是本来省 20% 的迁移，在真实业务里变成贵 31.7%。这就是 `gemini-3.5-flash` → `gemini-3.8-flash`，本文就拿它做案例。
+
+下文所有价格读自 TokenPAPA 公开定价接口，时间 **2026-12-17**。比较口径固定，才谈得上公平：**4 万次请求/月，每次 5000 输入、1200 输出 token，输入缓存命中率 70%。** 这四个数字一改，部分行会重排 —— 这正是本文后半部分要讲的。
+
+> **本文不主张什么**：不写这些模型的跑分、参数量、上下文长度和发布日期 —— 平台目录里没有这些字段，所以不做断言。本文只断言算术：单价、倍率、缓存折扣，以及在声明口径下的每次调用成本。
+
+---
+
+## 模型下线时到底发生了什么？
+
+**旧 ID 停止路由。你的请求要么报 `model_not_found` 直接失败，要么被客户端悄悄回退到另一个模型。替代品有它自己的单价、自己的输出倍率和自己的缓存折扣，这三项没有哪一项有义务和前任相同。**
+
+不存在「价格不变、模型变强」的默契。每个代次都会重新定价，而且两个方向都会走 —— 同一个平台上，Claude Opus 从 4.6 到 5.5 输入降了 30.3%，MiniMax M3.1 Flash 到 M4 输入却涨了 400%。下线通知会落在两种代次上，所以唯一安全的假设是：数字变了，得自己去看。
+
+有三个价格独立变动，多数团队只盯第一个：
+
+| 变的是什么 | 多数团队是否监控 | 对真实账单的影响 |
+|---|---|---|
+| 每 1M 输入 token 单价 | 是 | 中等 |
+| 输出倍率（输出单价 ÷ 输入单价） | 很少 | 输出密集型场景**主导** |
+| 缓存折扣（1 − 缓存价 ÷ 输入价） | 几乎从未 | Agent / RAG 场景**主导** |
+
+注意这三项没有一项等于「价格」。一个 94% 是输入的 RAG 任务，输入单价几乎就是全部账单；一个 40% 是输出的报告生成任务，输入单价只是零头，倍率才是账单。一次换模型，可能把你从一个区间挪到另一个区间。
+
+## 换成替代品到底贵多少？
+
+**按每次 5000 输入 / 1200 输出、70% 缓存命中，每 1000 次调用：12 组从省 43.1%（`claude-sonnet-4-6` → `claude-sonnet-5-5`）到涨 479.4%（`qwen3.7-plus` → `qwen4-max`）。12 组里有 5 组是涨价。**
+
+| 迁移 | 旧 $/1000 次 | 新 $/1000 次 | 变化 | 旧 $/月 | 新 $/月 |
+|---|---:|---:|---:|---:|---:|
+| `claude-sonnet-4-6` → `claude-sonnet-5-5` | $25.12 | **$14.30** | **−43.1%** | $1,004.80 | **$572.00** |
+| `qwen3.7-plus` → `qwen3.8-flash` | $1.44 | **$0.83** | **−42.0%** | $57.44 | **$33.30** |
+| `kimi-k3` → `kimi-k3.1-pro` | $24.52 | **$16.61** | **−32.3%** | $980.94 | **$664.20** |
+| `claude-opus-4-6` → `claude-opus-5-5` | $41.92 | **$28.60** | **−31.8%** | $1,676.76 | **$1,144.00** |
+| `gpt-6-astra` → `gpt-6.2-astra` | $73.00 | **$55.41** | **−24.1%** | $2,920.20 | **$2,216.40** |
+| `gpt-6.1-sol` → `gpt-6.2-sol` | $14.30 | $14.09 | −1.5% | $572.00 | $563.60 |
+| `deepseek-v4-flash` → `deepseek-v4.1-flash` | $1.93 | $1.93 | 0.0% | $77.00 | $77.00 |
+| `gemini-3.5-flash` → `gemini-3.8-flash` | $3.70 | $4.87 | +31.7% | $147.81 | $194.68 |
+| `glm-5.1` → `glm-5.4` | $6.05 | $8.22 | +36.0% | $241.86 | $329.00 |
+| `kimi-k2.6` → `kimi-k3.1-pro` | $7.19 | $16.61 | +131.1% | $287.44 | $664.20 |
+| `minimax-m3.1-flash` → `minimax-m4` | $1.05 | $5.09 | +384.3% | $42.08 | $203.80 |
+| `qwen3.7-plus` → `qwen4-max` | $1.44 | $8.32 | +479.4% | $57.44 | $332.80 |
+
+有两行反直觉，值得单独看：
+
+**`kimi-k2.6` → `kimi-k3.1-pro` 不是默认正确选项。** 在这个口径下是 +131.1%，而 `kimi-k3` → `kimi-k3.1-pro` 是省 32.3%。K3.1 Pro 的价格正好夹在两代之间。如果你的线上流量在 K2.6，而通知指定的接替者是 K3.1 Pro，请按 2.3 倍做预算；如果在 K3，预算反而是省 32%。
+
+**`deepseek-v4-flash` → `deepseek-v4.1-flash` 价格完全一样。** 两者都是 $0.30 / $1.20 / $0.01。这是全表唯一一组「换不花钱」的迁移，也提醒你：代次升级里既有重新定价的，也有不重新定价的。判断清楚哪类是哪类，你才知道哪些可以周五就换。
+
+## 为什么单价降了、每次调用反而更贵？
+
+**因为 `gemini-3.8-flash` 的输入降了 48.8%，输出涨了 155.9%，交叉点在每次 580 个输出 token。低于 580 你省钱，高于 580 你多花钱 —— 而绝大多数生产负载都在 580 之上。**
+
+| 每 1000 次调用，5000 输入 / 70% 缓存 | `gemini-3.5-flash` | `gemini-3.8-flash` | 变化 |
+|---|---:|---:|---:|
+| 每次 300 输出 token | $2.60 | **$2.08** | **−20.3%** |
+| 每次 600 输出 token | $2.97 | $3.01 | +1.3% |
+| 每次 1200 输出 token | **$3.70** | $4.87 | +31.7% |
+| 每次 2400 输出 token | **$5.15** | $8.59 | +66.8% |
+
+这笔账手算就能复核。5000 输入、70% 命中，输入侧从每 1000 次 $2.2415 降到 $1.1470，省 $1.0945；输出侧每 1000 个 token 涨 $1.889。相除，交叉点落在 580 个输出 token。客服回复、分类标签、短 JSON 抽取在交叉点之下；摘要、报告段落、代码评审在交叉点之上。
+
+这就是最值得命名的迁移失败模式：**你比的是每 token 的价格，而你的负载是按次计费的。** 输入降 48.8% 看起来无脑是好事，直到你把它乘上真实的输出长度。
+
+## 真正变了的是单价还是倍率？
+
+**多数情况是倍率。`claude-haiku-5-5` 的输出是输入的 50.00 倍，`qwen4-max` 只有 2.94 倍 —— 这个差距比两者输入单价的差距宽 17 倍，而且在任何输出密集型任务上直接决定排名。**
+
+| 模型 | 输入 / 1M | 输出 / 1M | 缓存 / 1M | 输出倍率 | 缓存折扣 |
+|---|---:|---:|---:|---:|---:|
+| `claude-haiku-5-5` | $0.01 | $0.50 | $0.01 | **50.00x** | **0.00%** |
+| `gemini-3.5-flash` | $1.2115 | $1.2115 | $0.1212 | **1.00x** | 90.00% |
+| `qwen4-max` | $1.60 | $4.70 | $0.08 | 2.94x | 95.00% |
+| `glm-5.4` | $1.24 | $4.40 | $0.31 | 3.55x | **75.00%** |
+| `minimax-m4` | $0.80 | $3.10 | $0.05 | 3.88x | 93.75% |
+| `deepseek-v4-flash` | $0.30 | $1.20 | $0.01 | 4.00x | 96.67% |
+| `qwen3.8-flash` | $0.12 | $0.50 | $0.015 | 4.17x | 87.50% |
+| `claude-sonnet-5-5` | $1.86 | $9.30 | $0.10 | 5.00x | 94.62% |
+| `claude-opus-5-5` | $3.72 | $18.60 | $0.20 | 5.00x | 94.62% |
+| `gemini-3.8-flash` | $0.62 | $3.10 | $0.062 | **5.00x** | 90.00% |
+| `kimi-k3.1-pro` | $2.10 | $10.60 | $0.21 | 5.05x | 90.00% |
+| `gpt-6.2-sol` | $1.80 | $9.20 | $0.10 | 5.11x | 94.44% |
+| `gpt-6.2-astra` | $7.30 | $36.00 | $0.36 | 4.93x | 95.07% |
+
+三件只有把两列一起读才会发现的事：
+
+**50 倍倍率也可能是最便宜的选择。** `claude-haiku-5-5` 拥有全表最差的输出倍率，在这个口径下月账单仍只有 $26.00 —— $0.01 的输入配 $0.50 的输出，每次 5000/1200 token 折合每 1000 次 $0.65。倍率是比值，比值只有和它相乘的基数一起看才有意义。
+
+**输入价 $0.01 的模型，0% 缓存折扣无所谓。** `claude-haiku-5-5` 缓存价就是 $0.01，和输入同价 —— 没有可打折的空间。同样 0% 的折扣若出现在 $1.86 的输入价上就是严重问题；在 haiku 身上它不花钱，因为分母本来就已经极小。
+
+**75% 的缓存折扣是警报，不是卖点。** `glm-5.4` 缓存价 $0.31、输入价 $1.24 —— 除去 `claude-haiku-5-5` 那个无意义的 0%，这是全表最弱的折扣。实际影响：10 万 token 的缓存前缀，在 `deepseek-v4-flash` 上花 $0.001，在 `glm-5.4` 上花 $0.031。同样一段前缀贵 31 倍，而 `glm-5.4` 的输入单价其实只有 deepseek 的 4.1 倍 —— 差距来自折扣比例，不是单价。
+
+## 换模型时哪些东西会「静默」坏掉？
+
+**我们实测的 6 项契约差异里，有 2 项返回 HTTP 200 却是空内容或错格式。会进生产的正是这两项。** 其余 4 项返回 400，在测试环境就拦住了。
+
+以下实测于 TokenPAPA 的 OpenAI 兼容端点，2026 年 11–12 月：
+
+| 变动 | 平台实际返回 | 失败形态 |
+|---|---|---|
+| 模型 ID 用大写（`GLM-5.4` 而非 `glm-5.4`） | `model_not_found` | 显性 — 4xx |
+| 向 GPT-6 系列发 `max_tokens` | 被拒，该系列要 `max_completion_tokens` | 显性 — 400 |
+| 向 GPT-6 系列发非默认 `temperature` | 被拒 | 显性 — 400 |
+| 向 `glm-5.4` 发 `reasoning_effort: "none"` | 400：Model does not support disabling thinking. Please use low, high, or max. | 显性 — 400 |
+| 推理模型上 `max_tokens` 设太小 | **200 OK**，`content: ""`，`reasoning_tokens` 等于 `max_tokens`，`finish_reason: "stop"` | **静默** |
+| `minimax-m4` 上发 `response_format: json_schema` | **200 OK**，返回 markdown 列表，`finish_reason: "stop"` | **静默** |
+
+推理 token 那一项最贵。在推理系模型上，思考 token 是**算在 `max_tokens` 里面**的。给一个摘要调用设 `max_tokens: 32`，模型把 32 个 token 全用来思考，返回空字符串，并报告成功。你的代码存下空答案，重试逻辑因为「没有报错」不会触发，监控面板上 200 率一切正常 —— 而 token 你已经付了。
+
+`response_format` 那一项是另一半。`minimax-m4` 接受这个参数然后忽略它：200、`finish_reason: "stop"`、正文是 markdown 而不是解析器期望的 JSON。如果你只校验状态码，从「支持 json_schema」的模型迁过来，这个问题会直接落到生产。
+
+## 怎么迁移一个已锁定的模型而不被账单偷袭？
+
+**八步，按顺序做。前三步大约二十分钟，能挡住大部分损失；后面几步是第二次做迁移才显出价值的部分。**
+
+**1. 用自己的 token 结构算价，不要用价目表算。** 取最近 30 天的 `prompt_tokens` 和 `completion_tokens`，算出每次请求的平均输入输出长度，再用这个结构分别套两个模型。上面 Gemini 那组就是「只看价目表会算反」的证据。
+
+**2. 先比输出倍率和缓存折扣，再比输入单价。** 倍率涨，输出密集型路径就变贵，哪怕输入在降；折扣降，Agent 路径就变贵，哪怕两个单价都在降。
+
+**3. 从目录里取完整的小写 ID，不要从公告里取。** 平台模型 ID 是小写且大小写敏感的，大写直接 `model_not_found`。也永远不要迁到系列别名 —— 别名正是「模型被别人换掉而你不知情」的实现机制。
+
+**4. 先 diff 请求契约，再 diff 提示词。** 新模型哪些参数直接拒（GPT-6 的 `max_tokens`、非默认 `temperature`，glm-5.4 的 `reasoning_effort: "none"`），哪些是接受但忽略（minimax-m4 的 `json_schema`）？拒收很便宜，接受后忽略不便宜。
+
+**5. 用 200 条黄金集跑两个模型，评输出而不是评状态码。** schema 合规率、字段精确匹配率、拒答率。一个 200 但 schema 失败 3% 的模型，比一个 500 逼你改客户端的模型更难迁移。
+
+**6. 灰度 5% 流量跑 48 小时，按模型 ID 归因成本。** 日志按 model 拆，不要按日期拆。5% 灰度在结构算错时，在总量上看不出来，按模型看一目了然。
+
+**7. 重算 `max_tokens` 下限。** 如果替代品是推理模型，一个在非推理模型上很宽裕的下限，可能把答案截成空 —— 因为思考是算在这个预算里的。
+
+**8. 保留旧 ID 可调用，并记下它的准确写法。** 你没法回滚到一个没记下名字的模型。平台还在路由的话，就留一个锁定变量指向它，直到下线日过去。
+
+## 怎么在代码里发现「模型被换了」？
+
+**校验 API 回传的 model 字符串，并按请求记录 token。TokenPAPA 响应的 `model` 字段带日期快照标识，不一致就是免费的漂移告警；按请求的 token 台账则能把「账单涨了」变成「这条路径的输出长度在这个日期涨了」。**
+
+```python
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://tokenpapa.ai/v1",
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+)
+
+PINNED = "gpt-6.2-sol"          # 完整小写 ID，永远不用系列别名
+
+resp = client.chat.completions.create(
+    model=PINNED,
+    messages=[
+        {"role": "system", "content": "你负责把故障报告总结成 JSON。"},
+        {"role": "user", "content": incident_text},
+    ],
+    max_tokens=900,             # 推理模型把思考也算进这个预算
+    temperature=1,              # GPT-6 系列拒绝非默认值
+)
+
+# 1. 漂移检查：回传的 model 必须以我们锁定的开头
+served = resp.model
+assert served.startswith(PINNED), f"模型漂移：请求 {PINNED}，实际 {served}"
+
+# 2. 成本台账：按请求记录 token，区分缓存与新增
+u = resp.usage
+cached = getattr(u.prompt_tokens_details, "cached_tokens", 0) or 0
+record(
+    model=served,
+    prompt_tokens=u.prompt_tokens,
+    cached_tokens=cached,
+    fresh_tokens=u.prompt_tokens - cached,
+    completion_tokens=u.completion_tokens,
+)
+
+# 3. 空正文兜底：200 但没有内容是推理预算被吃光，不是成功
+if not (resp.choices[0].message.content or "").strip():
+    raise RuntimeError(
+        f"{served} 返回空内容（completion_tokens={u.completion_tokens}），请调高 max_tokens"
+    )
+```
+
+三个兜底，对应三种失败。断言抓「被换模型」；台账抓「结构变了」—— 如果新模型上线那周每次请求的 `completion_tokens` 涨 40%，你在财务之前就发现了；空正文检查抓静默的推理超预算，这是三项里唯一会让你在整条链路都不报错的情况下白付钱的。
+
+聚合层面要看的指标是**每个完成任务的成本**，不是每个 token 的成本。一个更便宜、但每个任务平均要 1.4 次尝试的模型并不便宜。按任务类别记录 `尝试次数 × 每次成本`，迁移该不该做自然就有答案。
+
+## 整个目录看下来是什么样？
+
+**按 4 万次请求/月和本文口径，从 `claude-haiku-5-5` 的 $26.00 到 `gpt-6-astra` 的 $2,920.20，跨度 112 倍。任何跨档位的迁移，都比档位内的提示词优化值钱。**
+
+| 档位 | 本文口径下的模型 | 月账单 |
+|---|---|---:|
+| 极省 | `claude-haiku-5-5`、`qwen3.8-flash`、`minimax-m3.1-flash` | $26 – $42 |
+| 均衡 | `qwen3.7-plus`、`deepseek-v4-flash`、`deepseek-v4.1-flash` | $57 – $77 |
+| 中档 | `gemini-3.5-flash`、`gemini-3.8-flash`、`minimax-m4`、`glm-5.1` | $148 – $242 |
+| 中高 | `kimi-k2.6`、`glm-5.4`、`qwen4-max` | $287 – $333 |
+| 旗舰 | `gpt-6.2-sol`、`claude-sonnet-5-5`、`kimi-k3.1-pro` | $564 – $664 |
+| 顶配 | `claude-opus-5-5`、`gpt-6.2-astra`、`gpt-6-astra` | $1,144 – $2,920 |
+
+这张表的用法是**路由**，不是选型。把 70% 的短输出流量放在极省档，25% 需要判断力的放旗舰档，5% 两边都不行的放顶配档 —— 这个组合通常比任何单模型迁移都省钱，而且对下线通知免疫，因为一次下线只打掉一个档位。
+
+在 TokenPAPA 上，以上全部模型用同一个 Key 打 `https://tokenpapa.ai/v1` 就能调，所以换路由是改一个 `model=` 参数，不是接一家新供应商。当前价格见[定价页](https://tokenpapa.ai/pricing)，本文的每次请求成本可以拿公开定价接口自己复算。
+
+---
+
+## 常见问题
+
+### 新模型一定比它替代的模型便宜吗？
+
+**不一定。** 本文实测的 12 组里，5 组换完每次调用更贵、1 组完全不变、6 组更便宜。`qwen3.7-plus` → `qwen4-max` 是 5.8 倍，`minimax-m3.1-flash` → `minimax-m4` 是 4.8 倍；而 `claude-sonnet-4-6` → `claude-sonnet-5-5` 是省 43.1%。代次号推不出涨跌方向。
+
+### 怎么防止模型被悄悄换掉？
+
+写完整的小写模型 ID，不要用系列别名，并锁在自己可版本化的代码里，不要从不受控的远程配置读。然后校验每次响应回传的 `model` 字段 —— TokenPAPA 会返回带日期的快照标识，等于免费的漂移检测器，变了就告警。
+
+### 换成更便宜的模型，账单为什么反而涨了？
+
+因为输入单价降了、输出倍率涨了。`gemini-3.8-flash` 输入比 `gemini-3.5-flash` 便宜 48.8%，但输出倍率是 5.00 倍对 1.00 倍，交叉点在每次 580 个输出 token。按 1200 输出 token（一次正常摘要或评审）算，新模型每次调用贵 31.7%。要按自己的输入输出结构算价。
+
+### 迁移生产模型前第一件要检查什么？
+
+输出倍率和缓存折扣，按这个顺序。倍率决定任何输出密集路径的排名，折扣决定任何反复发送固定前缀的 Agent / RAG 路径的排名。输入单价排第三，而在多数生产负载里，它根本不是那次变动里真正动了的数字。
+
+### 下线模型的替代品一定能在同一个端点上调吗？
+
+不一定，要实测。2026 年 12 月的测试里，四个新模型在 `/v1/messages` 和 OpenAI 兼容的 `/v1/chat/completions` 上都能通，但 `POST /v1/messages/count_tokens` 返回 404，精确的预检 token 计数不可用。切流量之前，先用一个最小请求验证你依赖的那条路由。
+
+---
+
+## 开始使用
+
+一把 Key、一个 base URL，本文所有模型 —— 迁移变成一行代码的改动，一个下午就能灰度完，而不是去签一份新供应商合同。
+
+- 注册：[tokenpapa.ai/register](https://tokenpapa.ai/register)
+- 登录：[tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+- 生成 Key：[tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- 控制台：[tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+- 实时价格：[tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+
+所有 SDK 的 base URL：`https://tokenpapa.ai/v1`
+
+延伸阅读：[GPT-6.2 Sol 与 Astra 定价](/zh/docs/blog/gpt-6-2-sol-vs-astra-2026)、[四个新推理模型实测](/zh/docs/blog/hy4-flash-minimax-m4-glm-5-4-qwen4-max-tested)、[Claude 5.5 价格对比](/zh/docs/blog/claude-5-5-pricing-comparison-2026)、[50 万 token 上下文到底多少钱](/zh/docs/blog/llm-context-window-cost-comparison-2026)。
+
+---
+
+*价格读自 TokenPAPA 公开定价接口，2026-12-17。每次调用成本按 5000 输入 / 1200 输出 token、70% 缓存命中计算；月账单按 4 万次请求计算。价格会变，做预算前请重新读接口。*
