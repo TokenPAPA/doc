@@ -1,0 +1,256 @@
+---
+title: "40 万份文档、48 小时：LLM 批量回填到底要花多少钱？"
+description: "同样 40 万份文档：最便宜 15.52 美元，最贵 2933.92 美元，相差 189 倍。为什么缓存只能省 15%，以及 24 并发才是真正能按期跑完的方案。"
+date: 2026-12-23
+authors: [tokenpapa]
+category: "教程"
+keywords: ["LLM 批量处理", "批量回填 API", "大模型离线任务成本", "LLM API 并发", "Python 批量调用大模型", "便宜的批量推理", "LLM 吞吐规划", "prompt 缓存在批处理里的作用", "重试预算", "tokenpapa 批量任务"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-23 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;40 万份文档、48 小时：LLM 批量回填到底要花多少钱？&quot;,&quot;description&quot;:&quot;同样 40 万份文档，每份 880 输入、60 输出 token，在 TokenPAPA 14 个模型上总价从 15.52 美元到 2933.92 美元，相差 189 倍。批量回填的输入 79.5% 是一次性文档正文，缓存最多只能省 17.7%。48 小时窗口在 3.5 秒 p95 下至少需要 8.8 并发，实际应规划 24 并发。&quot;,&quot;datePublished&quot;:&quot;2026-12-23&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/zh/docs/blog/batch-llm-processing-cost-2026&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;批量跑任务会让 token 变便宜吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;不会。同样的 40 万份文档，无论 12 小时跑完还是 12 天跑完，消耗的都是 3.52 亿输入 token 和 2400 万输出 token，在 deepseek-v4-flash 上都是 113.52 美元。批量真正换来的是选型自由：离线任务可以容忍慢模型，所以你能挑更便宜的那一档。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;为什么批量回填里 prompt 缓存几乎没用？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;因为每份文档只读一次。聊天产品每轮都重发整段对话历史，缓存命中率可以很高；批量回填只重复那 180 token 的指令块，占 880 token 输入的 20.5%，所以即便缓存折扣 96%，整单也就降 15% 左右，最高只有 17.7%。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;40 万份文档要在 48 小时内跑完，需要多少并发？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;理论下限是 8.8 并发（3.5 秒 p95，40 万请求），算上 8% 重试约 9.5 并发。实际请按 24 并发规划：耗时约 20.6 小时，留出足够缓冲吸收限流和延迟抖动。12 并发需要 41.2 小时，只剩 6.8 小时缓冲，一个下午的抖动就会拖过截止时间。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;批量任务里最值得调的省钱杠杆是什么？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;选模型，差两个数量级。同样 40 万份文档，claude-haiku-5-5 是 15.52 美元，gpt-6.2-astra 是 2933.92 美元，相差 189 倍。第二杠杆是输出长度：每份输出从 60 token 加到 120 token，claude-haiku-5-5 的账单涨 77.3%，mimo-v2.6-flash 只涨 14.6%，因为两者输出倍率分别是 50.00x 和 2.00x。&quot;}}]}" />
+
+# 40 万份文档、48 小时：LLM 批量回填到底要花多少钱？
+
+场景很常见：对象存储里躺着 40 万份历史文档，周一要上线，只有周末两天。每份都要过一遍模型，抽成结构化字段。真正决定周一是否顺利的，不是「哪个模型最聪明」，而是「要花多少钱」和「到底跑不跑得完」。
+
+> **一句话结论**：40 万份文档、每份 880 输入 token、60 输出 token，合计 3.52 亿输入和 2400 万输出 token。这笔固定工作量，在 TokenPAPA 上最便宜 15.52 美元、最贵 2933.92 美元，相差 189 倍——做的事情完全一样。
+
+## 这个任务的 token 结构长什么样？
+
+先把 token 形状钉死，后面所有数字都依赖它。批量回填和聊天产品的关键区别是：它的输入几乎全是一次性正文，而不是反复重发的对话历史。
+
+| 组成 | 每份文档 | 40 万份合计 | 说明 |
+|---|---:|---:|---|
+| 文档正文 | 700 | 2.8 亿 | 一次性内容，永不复用 |
+| 指令与输出格式 | 180 | 7200 万 | 每次完全一样，可缓存 |
+| **输入合计** | **880** | **3.52 亿** | 其中仅 20.5% 可缓存 |
+| 结构化输出 | 60 | 2400 万 | 每份一个 JSON 对象 |
+
+两个特性决定了后面的一切。第一，输入 token 是输出的约 14.7 倍，和聊天产品（用户读长答案）正好相反。第二，整个任务里唯一重复的只有那 180 token 的指令块，占输入 20.5%。聊天产品能把大部分输入塞进缓存，因为每轮都重发整段历史；批量回填不行——这一条就已经给缓存收益封了顶。
+
+按 8% 重试率算（这个量级的任务很现实的预算），实际请求是 43.2 万次，不是 40 万次。重试和首次请求同价，一开始就把它算进预算，别等到周二看账单才发现超了。
+
+## 40 万份文档在每个模型上要花多少钱？
+
+下表价格取自 TokenPAPA 定价接口（2026-12-23 读取）。「冷」表示完全无缓存命中，「热」表示 180 token 指令块每次都命中缓存，最后一列再叠加 8% 重试。
+
+| 模型 | $/百万输入 | $/百万输出 | 冷跑 | 热跑 | 热跑+8%重试 | 每千份 |
+|---|---:|---:|---:|---:|---:|---:|
+| `claude-haiku-5-5` | 0.0100 | 0.5000 | $15.52 | $15.52 | $16.76 | $0.0388 |
+| `doubao-seed-2-0-mini-260428` | 0.0310 | 0.3120 | $18.40 | $18.40 | $19.87 | $0.0460 |
+| `hy4-flash` | 0.0800 | 0.3000 | $35.36 | $29.82 | $32.20 | $0.0745 |
+| `qwen3.8-flash` | 0.1200 | 0.5000 | $54.24 | $46.68 | $50.41 | $0.1167 |
+| `mimo-v2.6-flash` | 0.1560 | 0.3125 | $62.41 | $51.40 | $55.51 | $0.1285 |
+| `minimax-m3.1-flash` | 0.1600 | 0.6300 | $71.44 | $61.07 | $65.96 | $0.1527 |
+| `qwen3.7-plus` | 0.2000 | 0.8300 | $90.32 | $78.80 | $85.10 | $0.1970 |
+| `deepseek-v4-flash` | 0.3000 | 1.2000 | $134.40 | $113.52 | $122.60 | $0.2838 |
+| `gemini-3.8-flash` | 0.6200 | 3.1000 | $292.64 | $252.46 | $272.66 | $0.6312 |
+| `minimax-m4` | 0.8000 | 3.1000 | $356.00 | $302.00 | $326.16 | $0.7550 |
+| `gpt-6.2-sol` | 1.8000 | 9.2000 | $854.40 | $732.00 | $790.56 | $1.8300 |
+| `claude-sonnet-5-5` | 1.8600 | 9.3000 | $877.92 | $751.20 | $811.30 | $1.8780 |
+| `claude-opus-5-5` | 3.7200 | 18.6000 | $1,755.84 | $1,502.40 | $1,622.59 | $3.7560 |
+| `gpt-6.2-astra` | 7.3000 | 36.0000 | $3,433.60 | $2,933.92 | $3,168.63 | $7.3348 |
+
+最便宜和最贵之间是 189 倍。就算只在你信得过的模型里选，`hy4-flash` 的 29.82 美元和 `claude-sonnet-5-5` 的 751.20 美元也差了 25 倍。选模型这一个动作，比其他任何优化都重要两个数量级。
+
+两个模型要单独说，因为它们「看起来最便宜」，实际不是。`claude-haiku-5-5` 输入价 0.0100 美元是全站最低，但输出倍率 50.00x：它输出 token 只占总量 6.8%，却贡献了 77.3% 的账单。这个任务里没事（只要 60 token），可一旦你改成每份生成 400 token 的说明，它的单价立刻翻几倍。`doubao-seed-2-0-mini-260428` 输入价比 haiku 高 3.1 倍，最终总价却只高 18%，因为它的输出倍率是 10.06x。
+
+> **关键结论**：只按输入价排模型，是选错模型最稳的方式。在这个 14.7:1 的输入输出比下，输入价大体能预测账单，但在极端处会反过来——全站最低输入价和全站第二低总价，属于两个不同的模型。
+
+## 批量跑能让 token 变便宜吗？
+
+不能。批量流水线改变的是「什么时候花」，不是「花多少」。40 万份文档无论是 12 小时跑完还是 12 天跑完，消耗都是 3.52 亿输入和 2400 万输出 token，在 `deepseek-v4-flash` 上都是 113.52 美元。凡是跟你说「批量化能省钱」的，说的其实是吞吐，不是价格。
+
+批量真正给你的，是换了一种约束。在线链路里延迟会锁死模型选择：一个 9 秒的旗舰模型放进聊天回复里不可用，但放进夜里慢慢排队的队列里完全没问题。因为批量回填没有延迟要求，正确做法是先在 200 份人工标注样本上选出「质量刚好够」的最便宜模型，然后让它慢慢跑。批量的红利是这个许可，不是折扣。
+
+## 为什么批量回填里缓存只能省 15%？
+
+因为几乎没什么可复用。3.52 亿输入 token 里 2.8 亿是各自不同的正文，只有 180 token 的指令块在重复，可缓存比例 20.5%。所以即便缓存折扣 96%，整单跌幅也不到六分之一。
+
+| 模型 | 缓存折扣 | 热跑/冷跑 | 省下 |
+|---|---:|---:|---:|
+| `claude-haiku-5-5` | 0.0% | 100.0% | $0.00 |
+| `doubao-seed-2-0-mini-260428` | 未公布 | 100.0% | $0.00 |
+| `mimo-v2.6-flash` | 98.1% | 82.3% | $11.02 |
+| `hy4-flash` | 96.2% | 84.3% | $5.54 |
+| `deepseek-v4-flash` | 96.7% | 84.5% | $20.88 |
+| `minimax-m3.1-flash` | 90.0% | 85.5% | $10.37 |
+| `gemini-3.8-flash` | 90.0% | 86.3% | $40.18 |
+| `qwen3.7-plus` | 80.0% | 87.2% | $11.52 |
+
+14 个模型里理论最高只有 17.7%（`mimo-v2.6-flash`）。有两个模型是零收益：`claude-haiku-5-5` 的缓存倍率是 1.00，命中缓存也按原价收；`doubao-seed-2-0-mini-260428` 根本没公布缓存价。所谓「支持缓存」但命中不降价的模型，只是名字里有缓存。
+
+还有一个容易被忽略的二阶问题：缓存条目会过期。一个跑 48 小时的任务，不能假设第 1 小时写入的缓存在第 40 小时还在。对批量回填来说，缓存收益小到不该影响你的选型决策——这点和聊天产品完全相反。
+
+## 48 小时跑完 40 万份，需要多少并发？
+
+先做除法，再写代码，因为答案比直觉大。43.2 万请求摊到 172800 秒，需要每秒 2.5 个请求；按 3.5 秒 p95 计算，绝对下限是 8.8 并发。
+
+| 方案 | 3.5 秒 p95 下的吞吐 | 纯跑完 | 按 85% 效率 | 结论 |
+|---|---:|---:|---:|---|
+| 8 并发 | 2.29 请求/秒 | 52.5 小时 | 61.7 小时 | 赶不上 |
+| 12 并发 | 3.43 请求/秒 | 35.0 小时 | 41.2 小时 | 只剩 6.8 小时缓冲，脆 |
+| 24 并发 | 6.86 请求/秒 | 17.5 小时 | 20.6 小时 | 有余量 |
+| 48 并发 | 13.71 请求/秒 | 8.8 小时 | 10.3 小时 | 最快，也在压测你的限流 |
+
+85% 效率不是保守估计，它对应重试退避、p95 之外那批慢请求，以及一批 429 之后的暂停。没有余量的计划，就是在周日凌晨 3 点、还剩 9 万份、没人值班的时候挂掉的计划。
+
+12 并发那一行是陷阱。41 小时对 48 小时看起来「刚好够」，顺利的周末也许真能跑完。但缓冲只有 6.8 小时，而最可能发生的两件事——上游延迟翻倍、或者限流窗口中途收紧——任何一件都能吃掉这个缓冲。24 并发周日中午就能跑完，剩下的时间可以用来校验结果，而真正的 bug 都是在校验阶段才被发现的。
+
+并发是吞吐旋钮，永远不是成本旋钮。并发翻倍不会让账单变化，只会让请求速率翻倍。「跑不跑得完」和「会不会破产」是两个独立问题，所以也要分开解——用调并发去治成本问题，属于方向性错误。
+
+## 43.2 万次请求的批量任务会坏在哪？
+
+按浪费时间从多到少排，四个地方。
+
+**没有断点就是没有续跑。** 进程在第 31 万份崩掉，如果 ID 只在内存里，就得从零重来。把已完成的 ID 落盘（SQLite、追加式文件都行），重启时跳过。这是整条流水线里性价比最高的一段代码，大概十五行。
+
+**`max_tokens` 设太小导致 JSON 截断。** 为了省钱把它设成 64，换来的是几千份半截对象和解析失败。输出预算必须能放下最大的一个真实对象，并且 `finish_reason: "length"` 要当成错误，不是成功。
+
+**推理 token 算进输出。** 推理类模型的思考预算是按 completion token 计费的，还占用 `max_tokens`。输出预算给大、推理档位开高时，可能拿到 `content` 为空、completion 计数非零、`finish_reason: "stop"` 的响应——整条链路没有任何报错。接受结果前先断言 `content` 非空。
+
+**静默限流。** HTTP 客户端自动重试的 429，在日志里和成功长得一模一样，于是吞吐估算变成幻想，账单却是真的。每次尝试都记录状态码，把重试当成一等事件统计。
+
+## 具体怎么跑？
+
+下面的流水线刻意朴素：不引框架，用信号量控并发，用追加式文件做断点，逐请求记录 usage，用从定价接口抄下来的费率表算成本。
+
+```python
+import asyncio
+import os
+from pathlib import Path
+
+from openai import AsyncOpenAI
+
+client = AsyncOpenAI(
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+    base_url="https://tokenpapa.ai/v1",
+)
+
+# 美元/百万 token，取自 https://tokenpapa.ai/api/pricing
+RATES = {
+    "deepseek-v4-flash": {"in": 0.30, "out": 1.20, "cache": 0.01},
+    "qwen3.7-plus":      {"in": 0.20, "out": 0.83, "cache": 0.04},
+    "hy4-flash":         {"in": 0.08, "out": 0.30, "cache": 0.003},
+}
+
+INSTRUCTIONS = "抽取 id、vendor、amount、currency 四个字段，只输出 JSON。"
+MODEL = "deepseek-v4-flash"
+
+DONE = Path("done_ids.txt")
+done = set(DONE.read_text().split()) if DONE.exists() else set()
+sink = DONE.open("a")
+spend = 0.0
+
+
+def cost_of(usage):
+    r = RATES[MODEL]
+    details = getattr(usage, "prompt_tokens_details", None)
+    cached = (getattr(details, "cached_tokens", 0) or 0) if details else 0
+    cold = usage.prompt_tokens - cached
+    return (cold * r["in"] + cached * r["cache"] + usage.completion_tokens * r["out"]) / 1_000_000
+
+
+async def process(doc_id, body, sem):
+    global spend
+    if doc_id in done:
+        return
+    async with sem:
+        resp = await client.chat.completions.create(
+            model=MODEL,
+            messages=[
+                {"role": "system", "content": INSTRUCTIONS},
+                {"role": "user", "content": body},
+            ],
+            max_tokens=256,
+        )
+        choice = resp.choices[0]
+        if choice.finish_reason == "length":
+            raise RuntimeError(f"{doc_id}: 输出被截断，调大 max_tokens")
+        if not (choice.message.content or "").strip():
+            raise RuntimeError(f"{doc_id}: content 为空，检查推理预算")
+        spend += cost_of(resp.usage)
+        sink.write(doc_id + "\n")
+        sink.flush()
+        done.add(doc_id)
+
+
+async def main(docs, workers=24):
+    sem = asyncio.Semaphore(workers)
+    tasks = [asyncio.create_task(process(i, b, sem)) for i, b in docs]
+    for t in asyncio.as_completed(tasks):
+        try:
+            await t
+        except Exception as exc:
+            print("稍后重试:", exc)
+    print(f"总花费: ${spend:.2f}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main([]))  # 这里填入你的 40 万行数据
+```
+
+三个细节比其余部分更重要。信号量限制在途请求数，所以并发就是一个数字，改它不用动逻辑。断点文件每条成功都 flush，kill -9 只损失一份，不是整轮。`cost_of` 在字段存在时读 `prompt_tokens_details.cached_tokens`——如果把原始 `prompt_tokens` 当计费量，在支持缓存的模型上每一笔都会算多。
+
+如果改用流式，usage 只在请求 `stream_options={"include_usage": True}` 时出现在最后一个分片，否则你只拿到 token 增量，没有可以结算的合计。
+
+## 省钱杠杆的优先级怎么排？
+
+按「每小时工程投入换来多少美元」排，在这个具体任务上：
+
+| 杠杆 | 对账单的影响 | 工作量 |
+|---|---|---|
+| 选模型 | 最高 189 倍 | 改一行 |
+| 输出长度（60→120 token） | haiku 涨 77.3%，mimo 涨 14.6% | 改提示词 |
+| 重试率（8%→2%） | 降 5.6% | 校验更严、schema 更紧 |
+| prompt 缓存 | 最好 17.7%，两个模型是 0 | 要搭缓存设施 |
+| 并发数 | 0% | 只影响吞吐 |
+
+选模型把其他项全包了。这个任务里把 `claude-sonnet-5-5` 换成 `hy4-flash` 省 721 美元；其余杠杆在现实参数下加起来省不到 120 美元。所以周末的两天应该这么分：第一小时在 200 份带标注的样本上评测便宜的候选模型，剩下的时间花在流水线上，别花在缓存优化上。
+
+有一个调度技巧值得单独说：先用「可接受的最便宜模型」全量跑一遍，再只把校验失败的那部分用更强的模型重跑。在这个任务上，4% 的失败率用 `gpt-6.2-sol` 重跑，大约在 29.82 美元之上多加 32 美元——仍然比全量跑旗舰便宜一个数量级，而且你能拿出一个有据可依的两档质量方案。
+
+## FAQ
+
+### 批量跑任务会让 token 变便宜吗？
+
+**不会。** 同样的 token 数，跑 1 小时和跑 1 周价格一样，40 万份文档在 `deepseek-v4-flash` 上永远是 113.52 美元。批量带来的是「可以选更慢更便宜的模型」这个许可，因为离线任务没有用户在等回复。
+
+### 为什么批量回填里 prompt 缓存几乎没用？
+
+**因为每份文档只读一次。** 只有固定指令块在重复，占 880 输入 token 里的 180，即 20.5%。即便这部分缓存折扣 96%，整单也只降不到六分之一；缓存倍率为 1.00 的模型完全没有折扣。
+
+### 40 万份文档要在 48 小时内跑完，需要多少并发？
+
+**理论下限 8.8 并发**（3.5 秒 p95，40 万请求），算上 8% 重试约 9.5。实际按 **24 并发** 规划，约 20.6 小时跑完，留足缓冲吸收延迟抖动和限流窗口。
+
+### 批量任务里最值得调的省钱杠杆是什么？
+
+**选模型，差两个数量级。** 同样 40 万份文档，`claude-haiku-5-5` 15.52 美元，`gpt-6.2-astra` 2933.92 美元。第二是输出长度，第三是 prompt 缓存（最高 17.7%）。并发不影响成本。
+
+### 全程都用最便宜的模型可以吗？
+
+**通常不建议全程只用一档。** 先用通过 200 份标注样本校验的最便宜模型全量跑，校验输出后只把失败项交给更强模型。这个任务里 4% 的重跑率大约多花 32 美元，远低于全量上旗舰的成本。
+
+---
+
+在 TokenPAPA 上跑这个任务，一个 Key、一个 base URL（`https://tokenpapa.ai/v1`）就能调用上表所有模型，换档只是改 `model=` 参数，不需要重新对接厂商。价格会变，做预算前请重新读一次定价接口。
+
+- 注册：[tokenpapa.ai/register](https://tokenpapa.ai/register)
+- 登录：[tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+- 生成 API Key：[tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- 控制台：[tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+- 实时价格：[tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+
+延伸阅读：[2026 大模型下线迁移指南](/zh/docs/blog/model-deprecation-migration-playbook-2026)、[一个活跃用户到底消耗多少 API 成本](/zh/docs/blog/llm-api-cost-per-active-user)、[文本分类最便宜的模型](/zh/docs/blog/cheapest-llm-for-text-classification-2026)。
+
+---
+
+*价格取自 TokenPAPA 定价接口，读取时间 2026-12-23。工作量为 40 万份文档、每份 880 输入 / 60 输出 token，重试率 8%，可缓存前缀 20.5%。每份文档的 token 数是建模假设：做预算前请先用 200 份样本实测你自己的真实分布。*

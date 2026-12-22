@@ -4,6 +4,7 @@
   "icon": "Newspaper",
   "root": true,
   "pages": [
+    "batch-llm-processing-cost-2026",
     "model-deprecation-migration-playbook-2026",
     "gpt-6-2-sol-vs-astra-2026",
     "llm-code-completion-cost-per-developer-2026",

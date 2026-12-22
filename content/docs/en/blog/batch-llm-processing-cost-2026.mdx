@@ -1,0 +1,276 @@
+---
+title: "How Do You Backfill 400,000 Documents in 48 Hours?"
+description: "400,000 documents and 48 hours: the same LLM job costs $15.52 to $2,933.92 across 14 models, caching saves only 15 percent, and 24 workers is the real floor."
+date: 2026-12-23
+authors: [tokenpapa]
+category: "Guides"
+keywords: ["llm batch processing", "backfill llm api", "bulk llm inference cost", "llm api concurrency limit", "batch llm job python", "cheapest llm for bulk processing", "llm api throughput planning", "prompt caching backfill", "llm api retry budget", "tokenpapa batch job"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-23 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;How Do You Backfill 400,000 Documents in 48 Hours?&quot;,&quot;description&quot;:&quot;A finite backfill of 400,000 documents costs 15.52 dollars on claude-haiku-5-5 and 2933.92 dollars on gpt-6.2-astra for byte-identical output work, a 189x spread. Prompt caching returns only 14 to 18 percent because a backfill sends each document once and never compounds a history. Finishing inside 48 hours needs 24 concurrent workers at a 3.5 second p95, not the 12 that look sufficient on paper.&quot;,&quot;datePublished&quot;:&quot;2026-12-23&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/en/docs/blog/batch-llm-processing-cost-2026&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Does batching make LLM tokens cheaper?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;No. A backfill sends the same number of tokens whether it runs in one hour or one week, so batching changes wall clock, not price. On 400,000 documents the 48 hour and 12 hour plans cost the same 113.52 dollars on deepseek-v4-flash. What batching does buy is the ability to choose a cheaper model tier, because a slow model that finishes overnight is acceptable when latency is not in a user request path.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Why does prompt caching save so little on a backfill?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Because a backfill reads each document once. A chatbot re-sends a growing conversation history and can push 80 percent or more of its input through the cache, but a backfill only ever re-sends the fixed instruction block. At 180 cacheable tokens against 880 total input tokens, the cacheable share is 20.5 percent, so even a 98 percent cache discount moves the whole bill by under 18 percent.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How many concurrent workers do I need to process 400,000 documents in 48 hours?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;The arithmetic minimum is 8.8 workers at a 3.5 second p95 latency for 400,000 requests, and 9.5 if you budget an 8 percent retry rate. Plan for 24. Twelve workers take 41.2 hours at 85 percent efficiency, which leaves only 6.8 hours of buffer for a rate limit storm or a model slowdown, and one bad afternoon breaks the deadline.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;What is the biggest cost lever on a bulk LLM job?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Model choice, by an order of magnitude. The same 400,000 documents cost 15.52 dollars on claude-haiku-5-5 and 2933.92 dollars on gpt-6.2-astra, a 189x spread. Output length is the second lever: doubling output from 60 to 120 tokens per document raises the claude-haiku-5-5 bill by 77.3 percent but the mimo-v2.6-flash bill by only 14.6 percent, because their output multipliers are 50.00x and 2.00x.&quot;}}]}" />
+
+# How Do You Backfill 400,000 Documents in 48 Hours?
+
+You have 400,000 historical documents sitting in object storage, a product launch Monday morning, and one weekend. Someone has to run every one of them through a model to extract structured fields, and the two questions that decide whether Monday goes well are not "which model is smartest" but "how much does this cost" and "will it actually finish".
+
+> **Backfill economics in one line**: 400,000 documents at 880 input and 60 output tokens each is 352M input tokens and 24M output tokens, and that fixed workload costs anywhere from $15.52 to $2,933.92 depending on the model you point it at — a 189x spread for byte-identical work.
+
+This article prices that exact job across 14 models available through TokenPAPA on one OpenAI-compatible key, works out the concurrency needed to finish in 48 hours, and separates the three levers that matter from the five that feel like they should matter but do not.
+
+## What does the workload actually look like?
+
+Before pricing anything, fix the token shape, because every number below depends on it. A backfill is unusual among LLM workloads in that its input is dominated by unique document text rather than re-sent conversation history.
+
+| Component | Per document | Per 400,000 documents | Notes |
+|---|---:|---:|---|
+| Document body | 700 | 280,000,000 | unique text, never repeats |
+| Instruction and output format | 180 | 72,000,000 | identical on every call, cacheable |
+| **Total input** | **880** | **352,000,000** | 20.5% of it is the fixed block |
+| Structured output | 60 | 24,000,000 | one JSON object per document |
+
+Two properties of this shape drive everything else. First, input outweighs output by roughly 14.7 to 1 in token count, which is the opposite of a chat product where users read long answers. Second, the only repeated content in the entire job is the 180-token instruction block — 20.5% of input. A chatbot can push most of its input through a prompt cache because each turn re-sends the whole conversation; a backfill cannot, and that single fact caps how much caching can ever save you.
+
+> **Key insight**: In a backfill, 79.5% of input tokens are unique document text that a cache will never see twice. Any caching strategy that works on a chat product is worth at most a sixth of what it is worth there.
+
+At an 8% retry rate — a realistic budget for a job this size — you will issue 432,000 requests, not 400,000. Retries are priced like first attempts, so build them into the number from the start instead of discovering the overage on Tuesday.
+
+## What does 400,000 documents cost on each model?
+
+Prices below are read from TokenPAPA's public pricing endpoint on 2026-12-23 and converted to dollars per million tokens. "Cold" means no cache hits at all; "warm" means the 180-token instruction block hits the cache on every call; the last column adds the 8% retry overhead.
+
+| Model | $/1M in | $/1M out | Cold | Warm | Warm + 8% retry | Per 1K docs |
+|---|---:|---:|---:|---:|---:|---:|
+| `claude-haiku-5-5` | 0.0100 | 0.5000 | $15.52 | $15.52 | $16.76 | $0.0388 |
+| `doubao-seed-2-0-mini-260428` | 0.0310 | 0.3120 | $18.40 | $18.40 | $19.87 | $0.0460 |
+| `hy4-flash` | 0.0800 | 0.3000 | $35.36 | $29.82 | $32.20 | $0.0745 |
+| `qwen3.8-flash` | 0.1200 | 0.5000 | $54.24 | $46.68 | $50.41 | $0.1167 |
+| `mimo-v2.6-flash` | 0.1560 | 0.3125 | $62.41 | $51.40 | $55.51 | $0.1285 |
+| `minimax-m3.1-flash` | 0.1600 | 0.6300 | $71.44 | $61.07 | $65.96 | $0.1527 |
+| `qwen3.7-plus` | 0.2000 | 0.8300 | $90.32 | $78.80 | $85.10 | $0.1970 |
+| `deepseek-v4-flash` | 0.3000 | 1.2000 | $134.40 | $113.52 | $122.60 | $0.2838 |
+| `gemini-3.8-flash` | 0.6200 | 3.1000 | $292.64 | $252.46 | $272.66 | $0.6312 |
+| `minimax-m4` | 0.8000 | 3.1000 | $356.00 | $302.00 | $326.16 | $0.7550 |
+| `gpt-6.2-sol` | 1.8000 | 9.2000 | $854.40 | $732.00 | $790.56 | $1.8300 |
+| `claude-sonnet-5-5` | 1.8600 | 9.3000 | $877.92 | $751.20 | $811.30 | $1.8780 |
+| `claude-opus-5-5` | 3.7200 | 18.6000 | $1,755.84 | $1,502.40 | $1,622.59 | $3.7560 |
+| `gpt-6.2-astra` | 7.3000 | 36.0000 | $3,433.60 | $2,933.92 | $3,168.63 | $7.3348 |
+
+The spread between the cheapest and most expensive option is 189x on the warm column. Even restricting yourself to models you would plausibly trust with extraction, the gap between `hy4-flash` at $29.82 and `claude-sonnet-5-5` at $751.20 is 25x. That is the whole game: model choice dominates every other decision in this article by roughly two orders of magnitude.
+
+Two entries in that table deserve a callout because they look cheapest on the rate sheet and behave differently in practice.
+
+`claude-haiku-5-5` has the lowest input rate in the entire catalog at $0.0100 per million, but a 50.00x output multiplier. Its output is only 6.8% of total tokens yet 77.3% of its bill. That is fine here — 60 output tokens is a short extract — but the moment you ask that model for a 400-token explanation per document, its cost per document quintuples.
+
+`doubao-seed-2-0-mini-260428` lands within 18% of `claude-haiku-5-5` despite an input rate 3.1x higher, because its output multiplier is 10.06x against 50.00x. On output-heavy work it beats the haiku on total cost; here it does not.
+
+> **Key takeaway**: Ranking models by input price alone is a reliable way to pick the wrong one. At a 14.7:1 input-to-output ratio the input rate mostly predicts the bill, but at the extremes it inverts — the catalog's cheapest input rate and its second-cheapest final bill belong to different models.
+
+## Does batching make tokens cheaper?
+
+No. A batch pipeline changes when tokens are spent, not how many. Running those 400,000 documents in 12 hours or in 12 days consumes the same 352M input and 24M output tokens, so the bill on `deepseek-v4-flash` is $113.52 either way. Anyone who tells you to "batch it to save money" is describing throughput, not price.
+
+What batching genuinely buys you is a different constraint. In a user-facing path, latency caps your model choice: a 9-second flagship is unusable in a chat reply but perfect for a queue that drains overnight. Because a backfill has no latency requirement, the correct move is to select the cheapest model that clears your quality bar on a 200-document labelled sample, then let it run slowly. The batching dividend is that permission, not a discount.
+
+The honest exception is a provider-side batch endpoint that prices offline work below online rates. TokenPAPA prices per token through the standard OpenAI-compatible chat endpoint with no separate offline tier, so on this platform the model you choose is the entire discount.
+
+## Why does prompt caching only save about 15% on a backfill?
+
+Because there is almost nothing to reuse. Of 352M input tokens, 280M are unique document bodies. Only the 180-token instruction block repeats, giving a 20.5% cacheable share. Even a model with a 96% cache discount therefore moves the total bill by less than a sixth.
+
+| Model | Cache discount | Warm as % of cold | Dollars saved |
+|---|---:|---:|---:|
+| `claude-haiku-5-5` | 0.0% | 100.0% | $0.00 |
+| `doubao-seed-2-0-mini-260428` | none published | 100.0% | $0.00 |
+| `mimo-v2.6-flash` | 98.1% | 82.3% | $11.02 |
+| `hy4-flash` | 96.2% | 84.3% | $5.54 |
+| `deepseek-v4-flash` | 96.7% | 84.5% | $20.88 |
+| `minimax-m3.1-flash` | 90.0% | 85.5% | $10.37 |
+| `gemini-3.8-flash` | 90.0% | 86.3% | $40.18 |
+| `qwen3.7-plus` | 80.0% | 87.2% | $11.52 |
+
+The maximum achievable saving across all 14 models is 17.7%, on `mimo-v2.6-flash`. Two models deliver exactly zero: `claude-haiku-5-5` publishes a cache ratio of 1.00, meaning cached input is billed at the full input rate, and `doubao-seed-2-0-mini-260428` publishes no cache price at all. A "cache-enabled" model that charges full rate for cached tokens is a cache in name only.
+
+There is a second-order catch that bites real pipelines: cache entries expire, and a 48-hour job cannot assume the entry written at hour 1 is still resident at hour 40. If your job runs long enough to lose the entry, you pay the write cost on both sides of the gap and capture no discount. The mitigation is unglamorous — keep the instruction block byte-identical, never interleave a second workload that would evict it, and accept that on this workload the saving is small enough that it should not affect your model choice at all.
+
+> **According to** TokenPAPA's pricing endpoint read on 2026-12-23, the nominal cache discount across the 14 models above ranges from 0% to 98.1%, but the realised saving on a single-pass backfill ranges from 0% to 17.7%, because only 20.5% of the input is ever repeated.
+
+## How many workers do you need to finish in 48 hours?
+
+Do the division before you write any code, because the answer is larger than intuition suggests. With 432,000 requests in a 172,800-second window you need 2.5 requests per second sustained. At a 3.5-second p95 latency, that is 8.8 concurrent requests as an absolute floor.
+
+| Plan | Throughput at p95 3.5s | Wall clock | At 85% efficiency | Verdict |
+|---|---:|---:|---:|---|
+| 8 workers | 2.29 req/s | 52.5 h | 61.7 h | misses the deadline |
+| 12 workers | 3.43 req/s | 35.0 h | 41.2 h | 6.8 h buffer, fragile |
+| 24 workers | 6.86 req/s | 17.5 h | 20.6 h | fits with margin |
+| 48 workers | 13.71 req/s | 8.8 h | 10.3 h | fastest, tests your limits |
+
+The 85% efficiency factor is not padding. It accounts for retry backoff, the tail of requests slower than p95, and the pause after a burst of `429` responses. A plan with no headroom is a plan that fails at 3am on Sunday with 90,000 documents left and nobody awake to notice.
+
+The 12-worker column is the trap. Forty-one hours against a 48-hour deadline looks like it fits, and on a quiet weekend it might. But the buffer is only 6.8 hours, and the two things most likely to happen — a provider-side slowdown that doubles p95, or a rate-limit window tightening mid-job — each consume more than that on their own. Twenty-four workers finish by Sunday afternoon and leave the rest of the weekend for verification, which is where the real bugs get caught.
+
+Concurrency is a throughput knob, never a cost knob. Doubling workers doubles nothing on the invoice; it only doubles requests per second. This is why the two problems — "will it finish" and "will it bankrupt us" — are solved separately, and why tuning concurrency to fix a cost problem is a category error.
+
+## What breaks in a 432,000-request job?
+
+Four things, in descending order of how much time they will cost you.
+
+**No checkpoint means no resume.** If the process dies at document 310,000, an in-memory list restarts from zero. Write completed IDs to a durable log — SQLite, a plain append-only file, whatever you have — and skip them on restart. This is the single highest-value piece of code in the entire pipeline and it is roughly fifteen lines.
+
+**Truncated JSON at low `max_tokens`.** Setting `max_tokens` to 64 to save money is how you get 4,000 documents that end mid-object and fail to parse. The output budget must clear the largest realistic object, and `finish_reason: "length"` must be treated as an error, not a success.
+
+**Reasoning tokens billed as output.** On reasoning-capable models the thinking budget is charged as completion tokens, and it counts against `max_tokens`. A request with a large output budget and a hard reasoning setting can return an empty `content` with a non-zero completion count and `finish_reason: "stop"` — no error anywhere in the stack. Assert that `content` is non-empty before you accept a result.
+
+**Silent rate limiting.** A `429` that your HTTP client retries automatically looks identical to success in your logs, so your throughput estimate becomes fiction while your bill reflects reality. Log the status code of every attempt, and count retries as first-class events.
+
+## How do you actually run it?
+
+The pipeline below is deliberately plain: no framework, a bounded semaphore for concurrency, an append-only checkpoint, per-request usage capture, and cost computed from a rate table you paste in from the pricing endpoint.
+
+```python
+import asyncio
+import json
+import os
+from pathlib import Path
+
+from openai import AsyncOpenAI
+
+client = AsyncOpenAI(
+    api_key=os.environ["TOKENPAPA_API_KEY"],
+    base_url="https://tokenpapa.ai/v1",
+)
+
+# $ per 1M tokens, read from https://tokenpapa.ai/api/pricing
+RATES = {
+    "deepseek-v4-flash": {"in": 0.30, "out": 1.20, "cache": 0.01},
+    "qwen3.7-plus":      {"in": 0.20, "out": 0.83, "cache": 0.04},
+    "hy4-flash":         {"in": 0.08, "out": 0.30, "cache": 0.003},
+}
+
+INSTRUCTIONS = "Extract the fields as JSON: id, vendor, amount, currency. Output JSON only."
+MODEL = "deepseek-v4-flash"
+
+DONE = Path("done_ids.txt")
+done = set(DONE.read_text().split()) if DONE.exists() else set()
+sink = DONE.open("a")
+spend = 0.0
+
+
+def cost_of(usage):
+    r = RATES[MODEL]
+    cached = 0
+    details = getattr(usage, "prompt_tokens_details", None)
+    if details is not None:
+        cached = getattr(details, "cached_tokens", 0) or 0
+    cold = usage.prompt_tokens - cached
+    return (
+        cold * r["in"] + cached * r.get("cache", r["in"]) + usage.completion_tokens * r["out"]
+    ) / 1_000_000
+
+
+async def process(doc_id, body, sem):
+    global spend
+    if doc_id in done:
+        return
+    async with sem:
+        resp = await client.chat.completions.create(
+            model=MODEL,
+            messages=[
+                {"role": "system", "content": INSTRUCTIONS},
+                {"role": "user", "content": body},
+            ],
+            max_tokens=256,
+        )
+        choice = resp.choices[0]
+        if choice.finish_reason == "length":
+            raise RuntimeError(f"{doc_id}: output truncated, raise max_tokens")
+        if not (choice.message.content or "").strip():
+            raise RuntimeError(f"{doc_id}: empty content, check reasoning budget")
+        spend += cost_of(resp.usage)
+        sink.write(doc_id + "\n")
+        sink.flush()
+        done.add(doc_id)
+
+
+async def main(docs, workers=24):
+    sem = asyncio.Semaphore(workers)
+    tasks = [asyncio.create_task(process(i, b, sem)) for i, b in docs]
+    for batch in asyncio.as_completed(tasks):
+        try:
+            await batch
+        except Exception as exc:
+            print("retry-later:", exc)
+    print(f"total spend: ${spend:.2f}")
+
+
+if __name__ == "__main__":
+    # docs = load your 400k rows here
+    asyncio.run(main([]))
+```
+
+Three details matter more than the rest. The semaphore caps in-flight requests, so worker count is a single number you can change without touching the logic. The checkpoint file is flushed after every success, so a kill -9 costs you one document, not the run. And `cost_of` reads `prompt_tokens_details.cached_tokens` when the field is present, because a backfill that reports raw `prompt_tokens` as billable will overstate every invoice on a cache-enabled model.
+
+If you stream instead of using the blocking call, the usage block arrives on the final chunk only when you request it — pass `stream_options={"include_usage": True}`, otherwise you get token deltas with no totals to bill against. More on that in the [streaming guide](/en/docs/blog/sse-streaming-llm-guide).
+
+## Which lever should you pull, in what order?
+
+Ranked by dollars returned per hour of engineering time on this exact workload:
+
+| Lever | Effect on the bill | Effort |
+|---|---|---|
+| Model choice | up to 189x | one line |
+| Output length (60 → 120 tokens) | +77.3% on `claude-haiku-5-5`, +14.6% on `mimo-v2.6-flash` | prompt edit |
+| Retry rate (8% → 2%) | -5.6% | validation and stricter output schema |
+| Prompt caching | -17.7% at best, 0% on two models | caching infrastructure |
+| Worker count | 0% | throughput only |
+
+Model choice subsumes the rest. Choosing `hy4-flash` over `claude-sonnet-5-5` saves $721 on this job; every other lever combined, at realistic settings, saves less than $120. If you are spending a weekend on this, spend the first hour on a labelled 200-document evaluation of the cheap candidates and the remaining time on the pipeline, not on caching cleverness.
+
+Output length is the second lever and the one most often ignored. Because output multipliers span 2.00x to 50.00x across this catalog, the same extra 60 tokens of verbosity per document costs $12.00 more on `claude-haiku-5-5` and only $7.50 more on `mimo-v2.6-flash` — a difference that only shows up if you price at your own token shape rather than at the rate sheet. The same principle drives the crossover arithmetic in the [per-user cost model](/en/docs/blog/llm-api-cost-per-active-user) and, at steady-state scale, in [routing a million calls a day across 60 models](/en/docs/blog/routing-1m-api-calls-daily-60-models).
+
+One scheduling note worth the paragraph: run your cheapest acceptable model first over the full corpus, then re-run only the documents that failed validation on a stronger model. On this workload a 4% failure rate re-run on `gpt-6.2-sol` adds roughly $32 to a $29.82 `hy4-flash` pass — still an order of magnitude below running the whole corpus on the flagship, and it gives you a two-tier quality story you can defend.
+
+## FAQ
+
+### Does batching make LLM tokens cheaper?
+
+**No.** A backfill sends the same tokens whether it takes one hour or one week, so batching changes wall clock, not price — 400,000 documents cost $113.52 on `deepseek-v4-flash` at any speed. What batching buys is permission to pick a slower, cheaper model, because nothing is waiting on a user-facing response.
+
+### Why does prompt caching save so little on a backfill?
+
+Because a backfill reads each document exactly once. Only the fixed instruction block repeats, which is 180 of 880 input tokens, or 20.5%. Even a 96% cache discount on that slice moves the total by under a sixth, and models that publish a cache ratio of 1.00 save nothing at all.
+
+### How many concurrent workers do I need for 400,000 documents in 48 hours?
+
+The arithmetic floor is 8.8 workers at a 3.5-second p95, or about 9.5 with an 8% retry budget. Plan for 24: that finishes in roughly 20.6 hours at 85% efficiency and leaves a buffer wide enough to survive a latency spike or a rate-limit window without missing Monday.
+
+### What is the biggest cost lever on a bulk LLM job?
+
+Model choice, by roughly two orders of magnitude. Identical output work on 400,000 documents costs $15.52 on `claude-haiku-5-5` and $2,933.92 on `gpt-6.2-astra`, a 189x spread. Output length ranks second, and prompt caching third at no better than a 17.7% saving.
+
+### Should I use the cheapest model for the whole backfill?
+
+Usually not the whole thing. Run the cheapest model that passes a labelled 200-document sample across the full corpus, validate the output, and re-run only the failures on a stronger tier. On this workload a 4% re-run rate adds about $32 against a $29.82 first pass — a fraction of running everything on a flagship model.
+
+---
+
+Running this job on TokenPAPA means one key and one base URL (`https://tokenpapa.ai/v1`) for every model in the tables above, so switching tiers between runs is a `model=` argument rather than a new vendor integration. Rates change, so re-read the endpoint before you commit a budget.
+
+- Create an account: [tokenpapa.ai/register](https://tokenpapa.ai/register)
+- Sign in: [tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+- Generate a key: [tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- Console: [tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+- Live rates: [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+
+Related reading: [the 2026 model deprecation playbook](/en/docs/blog/model-deprecation-migration-playbook-2026), [how much one active user costs](/en/docs/blog/llm-api-cost-per-active-user), and [the cheapest models for text classification](/en/docs/blog/cheapest-llm-for-text-classification-2026).
+
+---
+
+*Prices read from TokenPAPA's public pricing endpoint on 2026-12-23. The workload is 400,000 documents at 880 input and 60 output tokens each, with an 8% retry rate and a 20.5% cacheable prefix. Per-document token counts are a modelling assumption: measure yours on a 200-document sample before committing to a budget.*
