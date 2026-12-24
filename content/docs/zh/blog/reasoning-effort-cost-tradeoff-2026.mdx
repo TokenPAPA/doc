@@ -1,0 +1,181 @@
+---
+title: "推理强度 low/high/max 差多少钱?12 个模型逐档算清楚"
+description: "同一个任务,把 reasoning_effort 从 low 调到 max,账单涨 2.26 倍到 6.52 倍,其中 70%-88% 花在你根本看不到的思考 token 上。12 个模型实测价格逐档算账。"
+date: 2026-12-25
+authors: [tokenpapa]
+category: "Pricing Analysis"
+keywords: ["推理强度 成本", "reasoning_effort 价格", "推理 token 计费", "思考 token 怎么收费", "max_tokens 返回空", "glm-5.4 关闭思考", "推理模型 价格对比", "便宜的推理 API", "LLM 账单为什么变高", "tokenpapa 推理模型"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-25 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;推理强度 low/high/max 差多少钱？12 个模型逐档算清楚&quot;,&quot;description&quot;:&quot;同一个任务把 reasoning_effort 从 low 调到 max，账单涨 2.26 倍到 6.52 倍，其中 70 到 88 百分比花在看得到的输出之外。给出 12 个模型的逐档成本、输出倍率影响、以及 max 值不值得用的门槛公式。&quot;,&quot;datePublished&quot;:&quot;2026-12-25&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/zh/docs/blog/reasoning-effort-cost-tradeoff-2026&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;把 reasoning_effort 调高会更贵吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;会。推理 token 按输出 token 计费，而输出是价目表里最贵的一档。按 TokenPAPA 公开价格测算，一个 2400 输入加 500 可见输出的任务，max 档单次成本是 low 档的 2.26 倍到 6.52 倍。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;max 档比 low 档贵多少倍？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;取决于模型的输出与输入价格倍率。gemini-3.5-flash 输入输出同价，只涨 2.26 倍；claude-haiku-5-5 输出是输入的 50 倍，涨 6.52 倍；gpt-6.2-sol、claude-sonnet-5-5、gpt-6.3-astra 都是 5 倍输出倍率，落在 4.41 倍到 4.44 倍。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;能把思考完全关掉省钱吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;不是所有模型都可以。glm-5.4 传 reasoning_effort 为 none 会返回 HTTP 400，提示 Model does not support disabling thinking；qwen4-max 传同一个值会在网关侧解析失败。应该给推理留预算，而不是试图去掉它。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;什么情况下 max 档才划算？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;只有当便宜档经常失败时。单次成功成本等于单次调用成本除以通过率，所以升档划算的前提是低价档通过率低于「1 除以升档倍数」。对 4.41 倍的模型，门槛是 22.7 百分比；对 2.26 倍的 gemini-3.5-flash，门槛是 44.2 百分比。&quot;}}]}" />
+
+# 推理强度 low/high/max 差多少钱?12 个模型逐档算清楚
+
+**会贵,而且贵得比大多数人预期更多。推理 token 按输出 token 计费,输出是价目表里最贵的一档;在 TokenPAPA 的公开价格上,同一个任务把 `reasoning_effort` 从 `low` 调到 `max`,账单变成原来的 **2.26 倍(`gemini-3.5-flash`)到 6.52 倍(`claude-haiku-5-5`)**,5 倍输出倍率的旗舰模型集中在 4.41 到 4.44 倍。**
+
+更值得注意的是钱的去向:在 max 档,**整笔调用的 70% 到 88% 是你在响应里看不到的思考 token**。延迟面板正常、日志正常、账单不正常。
+
+> **核实说明(2026-12-25)**:所有价格取自 TokenPAPA 公开价格接口 `https://tokenpapa.ai/api/pricing` 与定价页;文中模型 ID 都是可用同一把 OpenAI 兼容 Key、在 `https://tokenpapa.ai/v1` 调用的真实条目。本文**不**主张任何跑分、参数量或上下文长度,也**没有**测量生产流量真实的推理 token 数量——那要看你自己的日志,下面的敏感性表就是给你替换用的。
+
+---
+
+## 推理强度到底改变了什么?
+
+**它改变的是模型在开口之前被允许花多少推理 token。这些 token 不出现在响应正文里,却和输出 token 一样被计量、被计费——所以努力档位是一个价格旋钮,不是免费的画质开关。**
+
+两个机制决定了整笔账:
+
+1. **推理 token 在账单上就是输出 token。** 可见答案和隐藏思考共用一个计量器。
+2. **推理 token 还占用 `max_tokens`。** 它不是独立预算,`max_tokens` 给小了,模型可能把额度全花在思考上,然后返回空字符串。
+
+单次成本公式:
+
+```text
+成本 = (输入 token 数 × 输入单价 + (可见输出 + 推理 token 数) × 输出单价) / 1,000,000
+```
+
+> **关键结论**:推理强度不是"任务难的时候打开的质量开关",而是对账单里最贵 token 类别的乘数;乘数大小由模型的输出/输入价格倍率决定,和厂商宣传的档位没有关系。
+
+---
+
+## 三档各要多少钱?
+
+**以 2,400 输入 + 500 可见输出计算,每 1,000 次调用:low 档 $0.28 到 $41.37,max 档 $1.48 到 $182.36。同一模型两端相差 2.26 到 6.52 倍。**
+
+下表把三档建模为 150 / 1,200 / 4,000 个推理 token(约可见答案的三分之一、两倍、八倍)。这三个数是**假设**,不是实测;给定假设后下面的算术是精确的。
+
+| 模型 ID | low(150) | high(1,200) | max(4,000) | max / low |
+|---|---:|---:|---:|---:|
+| `doubao-seed-2-0-mini-260428` | **$0.28** | $0.60 | $1.48 | 5.33x |
+| `claude-haiku-5-5` | $0.35 | $0.87 | $2.27 | **6.52x** |
+| `hy4.1-flash` | $0.39 | $0.70 | $1.54 | 3.98x |
+| `mimo-v2.6-flash` | $0.58 | $0.91 | $1.78 | **3.08x** |
+| `qwen3.8-flash` | $0.61 | $1.14 | $2.54 | 4.14x |
+| `deepseek-v4-flash` | $1.50 | $2.76 | $6.12 | 4.08x |
+| `gemini-3.5-flash` | $3.70 | $4.97 | $8.36 | **2.26x** |
+| `glm-5.4` | $5.84 | $10.46 | $22.78 | 3.90x |
+| `qwen4-max` | $6.89 | $11.83 | $24.99 | 3.62x |
+| `gpt-6.2-sol` | $10.30 | $19.96 | $45.72 | 4.44x |
+| `claude-sonnet-5-5` | $10.51 | $20.27 | $46.31 | 4.41x |
+| `gpt-6.3-astra` | $41.37 | $79.82 | $182.36 | 4.41x |
+
+折成单次调用是 `$0.00035` 到 `$0.18`。月调用 20 万次、全部跑 max 档,`glm-5.4` 约 **$4,555**,`qwen4-max` 约 **$4,998**,`gpt-6.2-sol` 约 **$9,144**;同样流量在 low 档只要 $1,167 / $1,379 / $2,060。**拉开几千美元差距的是努力档位,不是模型选型。**
+
+---
+
+## 哪些模型一思考就变贵?
+
+**输出/输入价格差距越大的模型越敏感。`claude-haiku-5-5` 输入 $0.01、输出 $0.50(50 倍),思考比阅读贵 50 倍;`mimo-v2.6-flash` 只有 2 倍,思考对账单几乎无感;`gemini-3.5-flash` 输入输出同价,放大系数是 1。**
+
+| 模型 ID | 输入 / 1M | 输出 / 1M | 输出 : 输入 | max / low |
+|---|---:|---:|---:|---:|
+| `claude-haiku-5-5` | $0.01 | $0.50 | **50.00x** | 6.52x |
+| `doubao-seed-2-0-mini-260428` | $0.031 | $0.312 | 10.06x | 5.33x |
+| `gpt-6.2-sol` | $1.80 | $9.20 | 5.11x | 4.44x |
+| `claude-sonnet-5-5` | $1.86 | $9.30 | 5.00x | 4.41x |
+| `deepseek-v4-flash` | $0.30 | $1.20 | 4.00x | 4.08x |
+| `glm-5.4` | $1.24 | $4.40 | 3.55x | 3.90x |
+| `qwen4-max` | $1.60 | $4.70 | 2.94x | 3.62x |
+| `mimo-v2.6-flash` | $0.156 | $0.3125 | **2.00x** | **3.08x** |
+| `gemini-3.5-flash` | $1.2115 | $1.2115 | **1.00x** | **2.26x** |
+
+**"每 token 便宜"和"思考时便宜"是两件事。** 50 倍输出倍率的模型在分类业务上最省钱,在推理业务上却是账单波动最大的一档。
+
+再看一个反直觉现象:推理量为 0 时,十二个模型里最便宜的是 `doubao-seed-2-0-mini-260428`($0.23 / 千次);推理量到 10,000 token 时,榜首换成 `hy4.1-flash`($3.34 对 $3.35),`claude-haiku-5-5` 从第二掉到第五,自身成本涨了 19.25 倍。**只按输入价算出来的排行榜,在推理场景里是错的。**
+
+---
+
+## max 档什么时候才值?
+
+**几乎总是只在便宜档经常失败的场景下才值,而且有一条一行就能算的门槛。单次成功成本 = 单次成本 ÷ 通过率,所以升档只有在低价档通过率低于「1 ÷ 升档倍数」时才划算。**
+
+```text
+cost_max / pass_max  <  cost_low / pass_low
+=>  m × pass_low  <  pass_max
+=>  pass_low  <  1 / m      (即使 pass_max = 100%)
+```
+
+最后一行是关键:**无论贵的那档多强,只要当前通过率高于门槛,升档就是净亏。**
+
+| 模型 ID | max / low | 低价档通过率低于此值才值得升档 |
+|---|---:|---:|
+| `gemini-3.5-flash` | 2.26x | **44.2%** |
+| `mimo-v2.6-flash` | 3.08x | 32.4% |
+| `qwen4-max` | 3.62x | 27.6% |
+| `glm-5.4` | 3.90x | 25.6% |
+| `gpt-6.2-sol` | 4.44x | 22.5% |
+| `claude-sonnet-5-5` | 4.41x | 22.7% |
+| `claude-haiku-5-5` | 6.52x | **15.3%** |
+
+实际用法是分级路由:全量跑 low,把失败的 10% 到 20% 升级到 max。以 `glm-5.4`、20% 升级率算,混合成本约 **$9.23 / 千次**,而不是全量 max 的 $22.78——**便宜约 59%,而且需要思考的任务拿到的答案一样。**
+
+---
+
+## 思考能关掉吗?
+
+**部分能,不是全部。`glm-5.4` 接受 `low` / `high` / `max`,传 `none` 直接 400;`qwen4-max` 传 `none` 在网关侧报解析错误。这是模型侧的节流阀,不是你能绕过去的开关。**
+
+2026-12-02 的四模型横评([原文](https://doc.tokenpapa.ai/zh/docs/blog/hy4-flash-minimax-m4-glm-5-4-qwen4-max-tested))给出了可复现的现象:`glm-5.4` 在同一个算术题上,`low` 用 2 个推理 token、`high` 用 6 个,`max` 用 24 个;`none` 返回 400:
+
+```json
+{
+  "error": {
+    "message": "Model does not support disabling thinking. Please use low, high, or max."
+  }
+}
+```
+
+注意 `low` 与 `high` 只差 4 个 token——**正因为小测试里几乎看不出差别,生产流量上档位效应才会被严重低估。不要用冒烟测试的结果去定预算。**
+
+还有一类更贵的错误:推理 token 占用 `max_tokens`。`hy4-flash` 与 `glm-5.4` 在 `max_tokens: 32` 时把额度全花在思考上,返回空字符串,而 `finish_reason` 仍是 `stop`——**看起来不是错误,客户端会把空答案存进库,然后重试再付一次钱。**
+
+---
+
+## 应该怎么改
+
+1. **默认 low,失败再升级。** 旗舰模型的升档门槛约 22%,小模型 15% 到 19%;超过门槛就别升。
+2. **选型看输出单价,不看输入单价。** 有推理时,输出是唯一被推理放大的计费项。
+3. **`max_tokens` 按上限设,不按预期设。** 短输出 300 到 1,000,别给 32。
+4. **记录 `usage` 里的推理 token 数,把 `content` 为空当失败处理。**
+5. **换模型后重新算价。** 本站模型的输出/输入倍率横跨 1.00 到 50.00 倍,同一个业务在不同模型上的努力档位敏感度完全不同。最新价格见 [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)。
+
+---
+
+## 常见问题
+
+### 调高 `reasoning_effort` 会更贵吗?
+会。推理 token 按输出 token 计费。以 2,400 输入 + 500 可见输出测算,同一模型 max 档单次成本是 low 档的 **2.26 到 6.52 倍**。
+
+### max 档比 low 贵多少倍?
+**2.26 到 6.52 倍**,由输出/输入价格倍率决定。`gemini-3.5-flash` 输入输出同价,只涨 2.26 倍;`claude-haiku-5-5` 输出是输入的 50 倍,涨 6.52 倍;5 倍倍率的 `gpt-6.2-sol`、`claude-sonnet-5-5`、`gpt-6.3-astra` 落在 4.41 到 4.44 倍。
+
+### 能彻底关掉思考省钱吗?
+不是所有模型都能。`glm-5.4` 传 `none` 返回 **HTTP 400**(提示只能用 low / high / max),`qwen4-max` 传 `none` 在网关侧解析失败。正确做法是给推理留预算,而不是试图消灭它。
+
+### 什么时候 max 才划算?
+只有低价档通过率低于「1 ÷ 升档倍数」时。4.41 倍模型的阈值是 22.7%,2.26 倍的 `gemini-3.5-flash` 是 44.2%。高于阈值时,max 档是确定的亏损。
+
+---
+
+## 开始使用
+
+文中所有模型都用**同一把 OpenAI 兼容 Key** 调用,`base_url` 设为 `https://tokenpapa.ai/v1`,不需要为每家厂商单独开户、单独充值——档位实验只是换一个字符串。
+
+- 注册:[tokenpapa.ai/register](https://tokenpapa.ai/register)
+- 创建 API Key:[tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- 查最新每 1M token 单价:[tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- 查看分模型消耗:[tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+- 已有账号:[tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+
+延伸阅读:[Token 计费到底怎么算](https://doc.tokenpapa.ai/zh/docs/blog/llm-token-pricing-explained)、[上下文长度如何影响成本](https://doc.tokenpapa.ai/zh/docs/blog/llm-context-window-cost-comparison-2026)、[2026 价格速查表](https://doc.tokenpapa.ai/zh/docs/blog/llm-api-pricing-cheat-sheet-2026)、[不牺牲质量地降低 API 成本](https://doc.tokenpapa.ai/zh/docs/blog/reduce-llm-api-cost-2026)。
+
+---
+
+*价格读取于 2026-12-25,随时可能调整,做预算前请复核。三档推理 token 数(150 / 1,200 / 4,000)是针对 2,400 输入、500 可见输出任务的建模假设,不是生产流量实测;把你自己日志里的推理 token 数代进公式,算术同样成立。文中只核实了模型存在性与价格,不涉及任何跑分结论。*

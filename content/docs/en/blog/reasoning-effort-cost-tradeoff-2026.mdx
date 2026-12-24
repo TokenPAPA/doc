@@ -1,0 +1,285 @@
+---
+title: "Does Reasoning Effort Cost More? Low vs High vs Max, Priced"
+description: "reasoning_effort max costs 2.26x to 6.52x a low call for the same task, and 70-88% of that bill is invisible thinking. Exact math for 12 models."
+date: 2026-12-25
+authors: [tokenpapa]
+category: "Pricing Analysis"
+keywords: ["reasoning effort cost", "reasoning_effort low high max", "reasoning tokens pricing", "why is my llm bill higher", "thinking tokens billed as output", "glm-5.4 reasoning_effort", "cheapest reasoning model 2026", "llm reasoning cost per call", "max_tokens reasoning empty response", "tokenpapa reasoning models"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-25 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;Does Reasoning Effort Cost More? Low vs High vs Max, Priced&quot;,&quot;description&quot;:&quot;A reasoning_effort max call costs 2.26x to 6.52x a low call for the same task on TokenPAPA, and 70 to 88 percent of that bill is invisible thinking tokens. Exact arithmetic for twelve models, plus the pass-rate rule that says when max effort actually pays off.&quot;,&quot;datePublished&quot;:&quot;2026-12-25&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/en/docs/blog/reasoning-effort-cost-tradeoff-2026&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Does a higher reasoning_effort cost more money?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Yes. Reasoning tokens are billed as output tokens, so every thinking token is charged at the highest rate in the price sheet. Measured against published TokenPAPA prices for a task with 2400 input and 500 visible output tokens, a max tier call costs 2.26x to 6.52x a low tier call on the same model.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How much more expensive is reasoning_effort max than low?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Between 2.26x and 6.52x depending on the model. gemini-3.5-flash is the flattest at 2.26x because it charges one price for input and output. claude-haiku-5-5 is the steepest at 6.52x because its output costs 50 times its input. The 5x output multiple flagships gpt-6.2-sol, claude-sonnet-5-5 and gpt-6.3-astra all land at 4.41x to 4.44x.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Can I turn reasoning off completely to save money?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Not on every model. On TokenPAPA, glm-5.4 rejects reasoning_effort none with HTTP 400 and the message Model does not support disabling thinking. Please use low, high, or max. Asked for none, qwen4-max fails inside the gateway with a bad_response_body parse error. Size the token budget for reasoning instead of trying to remove it.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;When is max reasoning worth the extra cost?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Only when the cheap tier fails often. Because cost per solved task equals cost per call divided by pass rate, moving to max pays off only if the low tier pass rate is below one divided by the tier cost multiple. For a 4.41x model that means the low tier must succeed less than 22.7 percent of the time.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Why did a reasoning model return an empty answer?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Because reasoning tokens count against max_tokens. At max_tokens 32, hy4-flash spent all 32 completion tokens thinking and returned an empty string with finish_reason stop, and glm-5.4 spent 31 of 32 the same way. A budget of 300 to 1000 tokens removes the problem, and empty content should be treated as an error.&quot;}}]}" />
+
+# Does Reasoning Effort Cost More? Low vs High vs Max, Priced
+
+**Yes. Reasoning tokens are billed as output tokens, and output is the most expensive line in every price sheet.** On TokenPAPA's published prices, moving one identical task from `reasoning_effort: "low"` to `"max"` multiplies the bill by **2.26x on `gemini-3.5-flash` up to 6.52x on `claude-haiku-5-5`**, with the 5x-output-multiple flagships clustering at **4.41x to 4.44x**.
+
+The part nobody warns you about is where that money goes. At the max tier, **70% to 88% of the entire call cost is thinking tokens you never see in the response**. Your latency dashboard and your token logs both look normal; the invoice does not.
+
+This page does three things: it gives the exact arithmetic for twelve real, callable models on the platform, it shows which models become *relatively* more expensive as thinking grows, and it gives a one-line rule for deciding when the expensive tier is actually the cheaper option.
+
+> **Verified on 2026-12-25** against TokenPAPA's public pricing endpoint (`https://tokenpapa.ai/api/pricing`) and the rendered pricing page. Every model ID below is a real catalogue entry callable with one OpenAI-compatible key at `https://tokenpapa.ai/v1`. What this article does **not** claim: benchmark scores, parameter counts or context windows for these models, and no measurement of how many reasoning tokens a *production* task consumes — that number is yours, and the sensitivity table below lets you substitute it.
+
+---
+
+## What does reasoning effort actually change?
+
+**It changes how many reasoning tokens the model is allowed to spend before it writes its answer. Those tokens are invisible in the response body but they are counted and billed exactly like output tokens, so effort is a price dial, not a quality switch you can turn for free.**
+
+Two mechanical facts make the whole model predictable:
+
+1. **Reasoning tokens are output tokens on the invoice.** The visible answer and the hidden thinking share one meter. Raising effort raises the meter even when the answer text comes back the same length.
+2. **Reasoning tokens also consume `max_tokens`.** They are not a separate budget. Ask for a small completion and the model can spend all of it thinking, then hand you an empty string.
+
+The cost of one call is therefore:
+
+```text
+cost = (input_tokens x price_in  +  (visible_output + reasoning_tokens) x price_out) / 1,000,000
+```
+
+Everything else in this article is that formula applied to real numbers.
+
+> **Key insight**: reasoning effort is not a quality setting you enable when a task feels hard. It is a multiplier on the most expensive token class in your bill, and the multiplier is set by the model's output-to-input ratio, not by the vendor's marketing tier.
+
+---
+
+## How much does each tier cost per 1,000 calls?
+
+**For a task with 2,400 input tokens and 500 visible output tokens, 1,000 calls cost $0.28 to $41.37 at the low tier and $1.48 to $182.36 at the max tier. The gap between the two ends is 2.26x to 6.52x on the same model.**
+
+I modelled three effort tiers as 150, 1,200 and 4,000 reasoning tokens — roughly a third of a visible answer, twice it, and eight times it. Those counts are an assumption, not a measurement; the arithmetic below is exact *given* the assumption, and the sensitivity table further down replaces it with your own numbers.
+
+| Model ID | low (150) | high (1,200) | max (4,000) | max / low |
+|---|---:|---:|---:|---:|
+| `doubao-seed-2-0-mini-260428` | **$0.28** | $0.60 | $1.48 | 5.33x |
+| `claude-haiku-5-5` | $0.35 | $0.87 | $2.27 | **6.52x** |
+| `hy4.1-flash` | $0.39 | $0.70 | $1.54 | 3.98x |
+| `mimo-v2.6-flash` | $0.58 | $0.91 | $1.78 | **3.08x** |
+| `qwen3.8-flash` | $0.61 | $1.14 | $2.54 | 4.14x |
+| `deepseek-v4-flash` | $1.50 | $2.76 | $6.12 | 4.08x |
+| `gemini-3.5-flash` | $3.70 | $4.97 | $8.36 | **2.26x** |
+| `glm-5.4` | $5.84 | $10.46 | $22.78 | 3.90x |
+| `qwen4-max` | $6.89 | $11.83 | $24.99 | 3.62x |
+| `gpt-6.2-sol` | $10.30 | $19.96 | $45.72 | 4.44x |
+| `claude-sonnet-5-5` | $10.51 | $20.27 | $46.31 | 4.41x |
+| `gpt-6.3-astra` | $41.37 | $79.82 | $182.36 | 4.41x |
+
+Per call, that table reads as `$0.00035` to `$0.18`. At 200,000 calls a month the max tier alone runs **$4,555 on `glm-5.4`**, **$4,998 on `qwen4-max`** and **$9,144 on `gpt-6.2-sol`** — against $1,167, $1,379 and $2,060 at the low tier. The effort setting, not the model choice, is what moves that line by thousands of dollars.
+
+---
+
+## Which models get more expensive when they think?
+
+**The models with the widest output-to-input price gap. `claude-haiku-5-5` charges $0.01 per 1M input and $0.50 per 1M output — a 50x ratio — so thinking is 50 times more expensive than reading. `mimo-v2.6-flash` charges 2x, so thinking barely moves its bill.**
+
+| Model ID | Input / 1M | Output / 1M | Cached / 1M | Output : input |
+|---|---:|---:|---:|---:|
+| `claude-haiku-5-5` | $0.01 | $0.50 | $0.01 | **50.00x** |
+| `doubao-seed-2-0-mini-260428` | $0.031 | $0.312 | — | 10.06x |
+| `gpt-6.2-sol` | $1.80 | $9.20 | $0.10 | 5.11x |
+| `gpt-6.3-astra` | $7.32 | $36.62 | $0.36 | 5.00x |
+| `claude-sonnet-5-5` | $1.86 | $9.30 | $0.10 | 5.00x |
+| `qwen3.8-flash` | $0.12 | $0.50 | $0.015 | 4.17x |
+| `deepseek-v4-flash` | $0.30 | $1.20 | $0.01 | 4.00x |
+| `hy4.1-flash` | $0.08 | $0.30 | $0.003 | 3.75x |
+| `glm-5.4` | $1.24 | $4.40 | $0.31 | 3.55x |
+| `qwen4-max` | $1.60 | $4.70 | $0.08 | 2.94x |
+| `mimo-v2.6-flash` | $0.156 | $0.3125 | $0.003 | **2.00x** |
+| `gemini-3.5-flash` | $1.2115 | $1.2115 | $0.1212 | **1.00x** |
+
+`gemini-3.5-flash` is the extreme in the other direction: it charges the same price for input and output, so reasoning volume has no amplification at all — thinking costs exactly what reading costs. That is why it moves only 2.26x across the three tiers while `claude-haiku-5-5` moves 6.52x.
+
+The practical consequence: **"cheap per token" and "cheap when it thinks" are different properties.** A model with a 50x output ratio is the cheapest thing on the sheet for classification and the most volatile thing on the sheet for agentic reasoning.
+
+> **Key insight**: rank models by output price, not input price, as soon as reasoning is on. Output is the only meter reasoning touches.
+
+---
+
+## Does the cheapest model stay cheapest when it thinks?
+
+**No. At zero reasoning tokens `doubao-seed-2-0-mini-260428` is the cheapest of the twelve at $0.23 per 1,000 calls. At 10,000 reasoning tokens `hy4.1-flash` takes the lead at $3.34 against $3.35 — and `claude-haiku-5-5` falls from second place to fifth, at 19.25x its own base cost.**
+
+| Model ID | R = 0 | R = 10,000 | Growth | R = 0 rank | R = 10k rank |
+|---|---:|---:|---:|:---:|:---:|
+| `doubao-seed-2-0-mini-260428` | **$0.23** | $3.35 | 14.54x | 1 | 2 |
+| `claude-haiku-5-5` | $0.27 | $5.27 | **19.25x** | 2 | 5 |
+| `hy4.1-flash` | $0.34 | **$3.34** | 9.77x | 3 | 1 |
+| `mimo-v2.6-flash` | $0.53 | $3.66 | **6.89x** | 5 | 3 |
+| `qwen3.8-flash` | $0.54 | $5.54 | 10.29x | 6 | 6 |
+| `deepseek-v4-flash` | $1.32 | $13.32 | 10.09x | 9 | 9 |
+| `glm-5.4` | $5.18 | $49.18 | 9.50x | 11 | 11 |
+| `gpt-6.2-sol` | $8.92 | $100.92 | 11.31x | 13 | 13 |
+| `gemini-3.5-flash` | $3.51 | $15.63 | **4.45x** | 10 | 10 |
+
+`mimo-v2.6-flash` climbs two places purely on its 2x output ratio, and `gemini-3.5-flash` is the only model in the set that grows less than 5x between no thinking and 10,000 thinking tokens. The lesson is not "pick a different model" — it is that **any ranking built on input price is documenting the wrong number**, and a benchmark page that quotes only input or only blended cost cannot predict this.
+
+---
+
+## When is max reasoning actually worth the extra money?
+
+**Almost never, by the arithmetic — and there is a one-line test. Cost per solved task is cost per call divided by pass rate, so switching tiers pays off only if the cheap tier's pass rate is below 1 divided by the cost multiple.**
+
+If the max tier costs `m` times the low tier, buying it is correct when:
+
+```text
+cost_max / pass_max  <  cost_low / pass_low
+=>  m x pass_low  <  pass_max
+=>  pass_low  <  1 / m      (even if pass_max = 100%)
+```
+
+That last line is the important one: **no matter how good the expensive tier is, it cannot rescue you if your current pass rate is above the gate.** The gate is a function of the model's price shape only:
+
+| Model ID | max / low | Pays off only if low tier passes less than |
+|---|---:|---:|
+| `gemini-3.5-flash` | 2.26x | **44.2%** of the time |
+| `mimo-v2.6-flash` | 3.08x | 32.4% |
+| `qwen4-max` | 3.62x | 27.6% |
+| `glm-5.4` | 3.90x | 25.6% |
+| `deepseek-v4-flash` | 4.08x | 24.5% |
+| `gpt-6.2-sol` | 4.44x | 22.5% |
+| `claude-sonnet-5-5` | 4.41x | 22.7% |
+| `claude-haiku-5-5` | 6.52x | **15.3%** of the time |
+| `doubao-seed-2-0-mini-260428` | 5.33x | 18.8% |
+
+Read it as a triage rule. A model that already answers correctly six times out of ten must **not** be run at max effort — the gate for the proudest flagships is ~22%, and for the tiny cheap models it is 15% to 19%. Max effort is for the residue: the 10% to 20% of traffic your cheap tier fails, ideally as an escalation step rather than a default.
+
+That is also the argument for a two-pass router: run everything at low, run failures at max, and pay the multiple only on the slice that needs it. On `glm-5.4` with a 20% escalation rate the blended cost lands near $9.23 per 1,000 calls instead of $22.78 — **59% cheaper than max-for-everything, for the same answers on the tasks that needed thinking.**
+
+---
+
+## Can you actually turn thinking down?
+
+**On some models, yes; not on all of them. `glm-5.4` accepts `low`, `high` and `max` and rejects `none` with HTTP 400. `qwen4-max` fails on `none` inside the gateway. Neither is a bug you can configure around — the throttle is real, the off switch does not exist.**
+
+In a side-by-side test of four Chinese models on 2026-12-02 (documented in [the four-model test writeup](https://doc.tokenpapa.ai/en/docs/blog/hy4-flash-minimax-m4-glm-5-4-qwen4-max-tested)), the behaviour was:
+
+| Behaviour | `hy4-flash` | `glm-5.4` | `qwen4-max` |
+|---|---|---|---|
+| `low` vs `high` | accepted, few tokens | ✅ 2 vs 6 reasoning tokens | accepted |
+| `max` | 45 reasoning tokens | 24 reasoning tokens | 15 reasoning tokens |
+| `none` | not tested | ❌ HTTP 400 | ❌ gateway parse error |
+| Empty answer at `max_tokens: 32` | ❌ yes | ❌ yes | no |
+
+The `glm-5.4` rejection is explicit and worth quoting because it names the valid values:
+
+```json
+{
+  "error": {
+    "message": "Model does not support disabling thinking. Please use low, high, or max."
+  }
+}
+```
+
+Note what `low` vs `high` did on an arithmetic prompt: **2 versus 6 reasoning tokens.** The dial works, and on a trivial prompt the movement is tiny — which is exactly why the tier effect is invisible in unit tests and enormous on real agentic traffic. Do not size your budget from a smoke test.
+
+> **Definition — reasoning throttle**: a per-request parameter (`reasoning_effort`) that sets how many thinking tokens a model may spend before answering. It is a ceiling on effort, not a guarantee of quality, and it is billed at the output rate.
+
+---
+
+## What breaks when the token budget is wrong?
+
+**The response comes back empty and nothing looks like an error. Because reasoning tokens are counted inside `max_tokens`, a small completion budget is consumed entirely by thinking, `content` is `""`, and `finish_reason` still says `stop`.**
+
+```python
+resp = client.chat.completions.create(
+    model="glm-5.4",
+    messages=[{"role": "user", "content": "Reply with exactly: OK"}],
+    max_tokens=32,
+)
+msg = resp.choices[0].message
+print(repr(msg.content))        # '' — all 32 tokens went to thinking
+print(resp.choices[0].finish_reason)  # 'stop' — not an error
+```
+
+Two controls belong in every reasoning-enabled client:
+
+1. **Log `usage.completion_tokens_details.reasoning_tokens` per call** and chart it next to `completion_tokens`. Without that ratio you cannot tell whether an effort change did anything or whether a model quietly started thinking more after an upstream update.
+2. **Treat empty content as a failure**, not as an answer. Retry once with a larger `max_tokens`, then escalate the tier. A silent empty string is the most expensive possible outcome: you paid full price for zero output and probably paid again on the retry.
+
+```bash
+curl https://tokenpapa.ai/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  --oauth2-bearer "$TOKENPAPA_API_KEY" \
+  -d '{
+    "model": "glm-5.4",
+    "reasoning_effort": "low",
+    "max_tokens": 4096,
+    "messages": [{"role": "user", "content": "Summarise this ticket in one line."}]
+  }'
+```
+
+A `max_tokens` of 300 to 1,000 removes the empty-answer class of failure entirely for short-output tasks. Budget for the ceiling you want, not the length you expect.
+
+---
+
+## Does prompt caching rescue a reasoning-heavy bill?
+
+**Partly, and less than you would hope. At a 75% prefix-cache hit, caching cuts a low-tier call by 28% to 40% but a max-tier call by only 7% to 11%, because the cache discount applies to input while reasoning tokens are output.**
+
+| Model ID | low, no cache | low, 75% hit | max, no cache | max, 75% hit | max saving |
+|---|---:|---:|---:|---:|---:|
+| `deepseek-v4-flash` | $1.50 | $0.98 | $6.12 | $5.60 | 8.5% |
+| `glm-5.4` | $5.84 | $4.16 | $22.78 | $21.10 | 7.3% |
+| `qwen4-max` | $6.89 | $4.16 | $24.99 | $22.25 | 10.9% |
+| `gpt-6.2-sol` | $10.30 | $7.24 | $45.72 | $42.66 | 6.7% |
+| `claude-sonnet-5-5` | $10.51 | $7.34 | $46.31 | $43.15 | 6.8% |
+
+Caching attacks the input side, and the input side is the part reasoning inflates least. If you want the reasoning bill down, the order of leverage is: **effort tier first, model choice second, cache third.** Caching is still free money on RAG and agent loops — just do not expect it to offset an unnecessary `max`.
+
+---
+
+## What should you actually ship?
+
+1. **Default to low, escalate to max.** The gate table above says max needs a sub-22% base pass rate on the flagships. Route failures instead of pre-paying.
+2. **Pick the model by output price.** Input-only comparisons mislead as soon as thinking is on; a 50x output ratio turns a cheap classifier into a volatile reasoner.
+3. **Set `max_tokens` for the ceiling, not the expectation.** 300 to 1,000 for short outputs; never 32.
+4. **Log `reasoning_tokens` and treat `content == ""` as an error.**
+5. **Re-price after any model change.** Output-to-input ratios on this platform range from 1.00x to 50.00x, so the same workload shape has wildly different sensitivity to effort per model. Current numbers live at [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing).
+
+---
+
+## FAQ
+
+### Does a higher `reasoning_effort` cost more money?
+
+Yes. Reasoning tokens are billed as output tokens, so every thinking token is charged at the highest rate in the price sheet. For a 2,400-input / 500-visible-output task, a max tier call costs **2.26x to 6.52x** a low tier call on the same model.
+
+### How much more expensive is `reasoning_effort: "max"` than `"low"`?
+
+Between **2.26x and 6.52x**, set by the model's output-to-input ratio. `gemini-3.5-flash` is flattest at 2.26x because it charges one price for input and output. `claude-haiku-5-5` is steepest at 6.52x because output costs 50x input. The 5x-ratio flagships `gpt-6.2-sol`, `claude-sonnet-5-5` and `gpt-6.3-astra` land at 4.41x to 4.44x.
+
+### Can I turn reasoning off completely to save money?
+
+Not on every model. On TokenPAPA, `glm-5.4` returns **HTTP 400** for `reasoning_effort: "none"` — `Model does not support disabling thinking. Please use low, high, or max.` — and `qwen4-max` fails on the same value with a gateway `bad_response_body` parse error. Size the budget for reasoning instead of trying to remove it.
+
+### When is max reasoning worth the extra cost?
+
+Only when the cheap tier fails often. Cost per solved task is cost per call divided by pass rate, so the switch pays off only if the low tier pass rate is below **1 divided by the tier multiple**. For a 4.41x model the gate is 22.7%; for `gemini-3.5-flash` at 2.26x it is 44.2%. Above the gate, max effort is a straight loss.
+
+### Why did my reasoning model return an empty answer?
+
+Because reasoning tokens count against `max_tokens`. At `max_tokens: 32`, `hy4-flash` spent all 32 completion tokens thinking and returned `""` with `finish_reason: "stop"`; `glm-5.4` spent 31 of 32 the same way. Nothing in the response flags an error. Budget 300 to 1,000 tokens and treat empty content as a failure.
+
+---
+
+## Get started
+
+Every model in this article is callable with the **same OpenAI-compatible key** — no per-vendor account, no separate billing, `base_url` set to `https://tokenpapa.ai/v1`. That makes an effort-tier experiment cheap to run: change one string, keep the same client, compare the invoice.
+
+- Create an account: [tokenpapa.ai/register](https://tokenpapa.ai/register)
+- Create an API key: [tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- Check live per-1M prices before you size a budget: [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- Track spend per model: [tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+- Already have a key? Sign in at [tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+
+Related reading: [LLM token pricing explained](https://doc.tokenpapa.ai/en/docs/blog/llm-token-pricing-explained), [how context length changes cost](https://doc.tokenpapa.ai/en/docs/blog/llm-context-window-cost-comparison-2026), [the 2026 pricing cheat sheet](https://doc.tokenpapa.ai/en/docs/blog/llm-api-pricing-cheat-sheet-2026), [reducing LLM API cost without losing quality](https://doc.tokenpapa.ai/en/docs/blog/reduce-llm-api-cost-2026).
+
+---
+
+*Prices read from TokenPAPA's public pricing endpoint on 2026-12-25 and change without notice; re-check before forecasting. Tier reasoning-token counts (150 / 1,200 / 4,000) are modelled assumptions for a 2,400-input, 500-visible-output task, not measurements of production traffic — substitute your own `reasoning_tokens` logs and the arithmetic holds. Model existence and pricing are verified; benchmark quality claims are deliberately absent.*

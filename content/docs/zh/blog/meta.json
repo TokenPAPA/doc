@@ -4,6 +4,7 @@
   "icon": "Newspaper",
   "root": true,
   "pages": [
+    "reasoning-effort-cost-tradeoff-2026",
     "batch-llm-processing-cost-2026",
     "model-deprecation-migration-playbook-2026",
     "gpt-6-2-sol-vs-astra-2026",
