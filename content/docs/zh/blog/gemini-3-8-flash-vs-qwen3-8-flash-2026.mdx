@@ -1,0 +1,289 @@
+---
+title: "Gemini 3.8 Flash 和 Qwen3.8 Flash 哪个便宜？实测每千次请求差价"
+description: "Qwen3.8 Flash 输入价便宜 5.17 倍、输出价便宜 6.20 倍。五种负载形态的每千次请求账单、5.29x 到 6.09x 区间的公式，以及比两者都便宜的三个模型。"
+date: 2026-12-27
+authors: [tokenpapa]
+category: "价格对比"
+keywords: ["gemini 3.8 flash vs qwen3.8 flash", "qwen3.8-flash 价格", "gemini-3.8-flash 价格", "2026 最便宜 flash 模型", "flash 模型价格对比", "API 每千次请求成本", "qwen3.8-flash 对比 glm-5.3-flash", "gemini 3.5 flash 和 3.8 flash 价格", "高并发 LLM 选型成本", "TokenPAPA 模型价格"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-27 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;Gemini 3.8 Flash 和 Qwen3.8 Flash 哪个便宜？实测每千次请求差价&quot;,&quot;description&quot;:&quot;在 TokenPAPA 上 Qwen3.8 Flash 的输入价便宜 5.17 倍、输出价便宜 6.20 倍。本文给出五种负载形态的每千次请求账单、5.29 倍到 6.09 倍区间的计算公式，以及比这两个模型都更便宜的三个模型。&quot;,&quot;datePublished&quot;:&quot;2026-12-27&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/zh/docs/blog/gemini-3-8-flash-vs-qwen3-8-flash-2026&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Gemini 3.8 Flash 和 Qwen3.8 Flash 哪个更便宜？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Qwen3.8 Flash 在每一种负载形态下都更便宜。TokenPAPA 上它的价格是每百万输入 token 0.12 美元、每百万输出 token 0.50 美元，Gemini 3.8 Flash 则是 0.62 和 3.10 美元，输入价差 5.17 倍、输出价差 6.20 倍，折算成每千次真实请求是 5.29 倍到 6.09 倍。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;这两个模型每千次请求各要多少钱？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;按 1500 输入加 400 输出的对话请求计算，每千次调用 qwen3.8-flash 花费 0.380 美元，gemini-3.8-flash 花费 2.170 美元。放大到每月一百万次请求，分别是 380 美元和 2170 美元，同等流量下每月相差 1790 美元。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Gemini 3.8 Flash 是最便宜的 Gemini 模型吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;不是。gemini-3.5-flash 的输入和输出都按 1.2115 美元计费，输出倍率只有 1.00 倍。只有当输出 token 少于输入的 31.3 百分比时 Gemini 3.8 Flash 才更便宜，超过这个交叉点 gemini-3.5-flash 胜出，例如每千次长回答请求是 3.635 美元对 6.820 美元。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Qwen3.8 Flash 是 TokenPAPA 上最便宜的模型吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;不是。doubao-seed-2-0-mini-260428 的 0.031 和 0.312 美元是输出偏重场景的地板价，claude-haiku-5-5 的 0.01 美元输入价则是输入偏重场景的地板价，两万输入 token 的文档任务每千次只要 0.600 美元，而 qwen3.8-flash 要 2.800 美元。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;提示缓存会改变这两个模型的排名吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;不会。gemini-3.8-flash 的缓存价是 0.062 美元，折让 90.0 百分比，qwen3.8-flash 是 0.015 美元，折让 87.5 百分比，命中率 75 百分比时两者差距仍然在 5.26 倍到 6.15 倍之间。但缓存会重排整个低价梯队，因为 hy4-flash 折让 96.2 百分比、mimo-v2.6-flash 折让 98.1 百分比，而 doubao-seed-2-0-mini 没有公布缓存价。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;这两个模型能用同一个 API Key 调用吗？&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;可以。在 TokenPAPA 上两个模型 ID 都挂在同一个 OpenAI 兼容 Key 后面，base_url 是 https://tokenpapa.ai/v1，切换模型只需要改一个字符串，不需要第二个账号、SDK 或账单。&quot;}}]}" />
+
+# Gemini 3.8 Flash 和 Qwen3.8 Flash 哪个便宜？
+
+**答案是 Qwen3.8 Flash，而且便宜得很稳定。在 TokenPAPA 上它每百万输入 token 收 $0.12、每百万输出 token 收 $0.50，Gemini 3.8 Flash 则是 $0.62 和 $3.10 —— 输入价差 5.17 倍、输出价差 6.20 倍，折算成每千次真实请求落在 5.29 倍到 6.09 倍之间。**
+
+这个结论是纯算术，也是问题简单的一半。真正影响决策的另一半是:**这两个模型都不是自己价位段里最便宜的那个。** 在同一条 Key 上，有两个模型在任意负载形态下都比 Gemini 3.8 Flash 便宜（含缓存场景），另有一个模型输入价与 Qwen3.8 Flash 相同、输出价低 16%。
+
+本文给出五种负载形态的每千次请求账单、解释「为什么倍数总是卡在 5.29x–6.09x 这个窄区间」的公式、决定低价梯队归属的交叉点，以及提示缓存能改变什么、不能改变什么。
+
+> **数据核验日期 2026-12-27**，价格取自 TokenPAPA 公开定价接口 `https://tokenpapa.ai/api/pricing` 与定价页渲染结果。**本文不声称的内容:**不评测回答质量，不引用跑分、上下文长度或参数量。这是纯价格对比 + 负载建模。质量需要你自己测，文末给了一套可复用的测法。
+
+---
+
+## 两个模型每百万 token 各多少钱？
+
+**Qwen3.8 Flash 输入 $0.12、输出 $0.50；Gemini 3.8 Flash 输入 $0.62、输出 $3.10。**
+
+| 模型 ID | 输入 /百万 | 输出 /百万 | 缓存输入 /百万 | 输出倍率 | 缓存折让 |
+|---|---:|---:|---:|---:|---:|
+| `qwen3.8-flash` | $0.12 | $0.50 | $0.015 | 4.17x | 87.5% |
+| `gemini-3.8-flash` | $0.62 | $3.10 | $0.062 | 5.00x | 90.0% |
+| *（差值）* | *5.17x* | *6.20x* | *4.13x* | — | — |
+
+比标题倍数更重要的有两点。
+
+**两者的输出倍率属于同一档。** Gemini 3.8 Flash 的输出价正好是输入价的 5.00 倍，Qwen3.8 Flash 是 4.17 倍。当两个模型的输出倍率接近时，它们账单的比值就对负载形态几乎不敏感 —— 这就是本文所有场景里差距都跑不出 5.2–6.2 倍窗口的原因。如果对比的是 `gemini-3.5-flash`（1.00 倍）和 `claude-haiku-5-5`（50.00 倍），同样的负载变化会直接改变排名，而不只是改变差额大小。
+
+**缓存折让差得不够多。** 90.0% 对 87.5%，2.5 个百分点对上 5 倍的价格差。缓存救不了 Gemini 3.8 Flash，任何现实的命中率都填不平这道沟。
+
+> **关键结论:** 对比两个输出倍率相近的模型时，价格比值是结构性差异，与负载无关。先按这个比值做选择，再优化真正能改变排名的变量 —— 缓存命中率、输出长度、路由策略。
+
+---
+
+## 每千次请求到底差多少钱？
+
+**典型对话请求是 $0.380 对 $2.170；五种负载形态下每千次调用的绝对差额从 $1.76 到 $12.08。**
+
+| 负载形态 | 输出/输入 | Gemini 3.8 Flash | Qwen3.8 Flash | 倍数 | Gemini 缓存 75% | Qwen 缓存 75% | 倍数 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A. 对话：1500 入 / 400 出 | 0.267 | $2.170 | $0.380 | **5.71x** | $1.542 | $0.262 | 5.89x |
+| B. 抽取：3000 入 / 100 出 | 0.033 | $2.170 | $0.410 | **5.29x** | $0.914 | $0.174 | 5.26x |
+| C. 长文档：20000 入 / 800 出 | 0.040 | $14.880 | $2.800 | **5.31x** | $6.510 | $1.225 | 5.31x |
+| D. 代码：2000 入 / 1500 出 | 0.750 | $5.890 | $0.990 | **5.95x** | $5.053 | $0.833 | 6.07x |
+| E. 长回答：1000 入 / 2000 出 | 2.000 | $6.820 | $1.120 | **6.09x** | $6.402 | $1.041 | 6.15x |
+
+「缓存 75%」指 75% 的输入 token 命中缓存前缀，输出 token 永远不能缓存。
+
+要跟预算方谈，用绝对金额。每月一百万次对话请求的产品，**`qwen3.8-flash` 付 $380，`gemini-3.8-flash` 付 $2,170**，同等流量每月差 $1,790；放大到一千万次请求是 $3,800 对 $21,700。整套技术栈一个字都不用改：同一个 Key、同一个 endpoint、同一份客户端代码，只换一个字符串。
+
+> **关键结论:** 五种完全不同的负载，倍数始终在 5.29x–6.09x 之间，而绝对差额从 $1.76 变到 $12.08，相差 6.9 倍。百分比对比会把这个波动完全藏起来，月度账单不会。做选型前先折算成你自己的请求量。
+
+---
+
+## 为什么倍数是 5.29x–6.09x，而不是固定的 5x？
+
+**因为账单是两项价格的加权和，而权重随输出长度变化。设每次请求每 1 个输入 token 产生 `r` 个输出 token，两个模型的账单比值就是 `(0.62 + 3.10r) / (0.12 + 0.50r)` —— 一条从 `r = 0` 时的 5.17 倍起步、随输出增长逼近 6.20 倍的单调曲线。**
+
+| 输出/输入比 `r` | 典型负载 | Gemini ÷ Qwen |
+|---:|---|---:|
+| 0.00 | 纯输入，不生成 | 5.17x |
+| 0.033 | 抽取，3000 入 / 100 出 | 5.29x |
+| 0.267 | 对话，1500 入 / 400 出 | 5.71x |
+| 0.750 | 代码，2000 入 / 1500 出 | 5.95x |
+| 1.000 | 读写均衡 | 6.00x |
+| 2.000 | 长回答，1000 入 / 2000 出 | 6.09x |
+| 10.00 | 近乎纯生成 | 6.18x |
+
+方向由输出倍率决定：输出倍率更小的那个模型（Qwen 的 4.17 倍）会在「写」占比升高时变得更便宜，差距于是扩大。它永远不会超过输出价之比 6.20 倍，也永远不会低于输入价之比 5.17 倍。这是个很有用的天花板:**任何你能构造出来的负载，都不可能把这两个模型的价格差距压到 5.17 倍以内。**
+
+实际含义是:这两个模型之间的形态问题已经结束，剩下的决策在别处 —— 便宜那个够不够用，以及有没有第三个模型更便宜。
+
+---
+
+## 负载形态会翻转这两个模型的排名吗？
+
+**不会。`qwen3.8-flash` 在输入和输出两条线上都更便宜（0.12 对 0.62，0.50 对 3.10），当一方在每一项上都更便宜时，它在任何形态、任何缓存场景下都赢。交叉点只存在于「输入便宜但输出贵」这种互换关系中。**
+
+这个区分值得记住，因为市面上大量「哪个模型更便宜」的文章其实是交叉点问题披了层皮。同一价位段里真实的交叉点长这样:
+
+| 模型对 | 交叉点 `r` | 含义 |
+|---|---:|---|
+| `claude-haiku-5-5` vs `doubao-seed-2-0-mini-260428` | 0.1117 | 输出少于输入的 11.2% 时 Haiku 更便宜 |
+| `claude-haiku-5-5` vs `hy4-flash` | 0.3500 | 输出少于输入的 35.0% 时 Haiku 更便宜 |
+| `gemini-3.8-flash` vs `gemini-3.5-flash` | 0.3132 | 输出少于输入的 31.3% 时 3.8 Flash 更便宜 |
+| `qwen3.8-flash` vs `gemini-3.8-flash` | 无 | Qwen 全形态胜出 |
+| `doubao-seed-2-0-mini-260428` vs `gemini-3.8-flash` | 无 | Doubao 全形态胜出 |
+| `hy4-flash` vs `gemini-3.8-flash` | 无 | Hy4 Flash 全形态胜出 |
+
+`r = 0.35` 听起来很技术，翻译一下就很简单:每 1 个输入 token 写 0.35 个输出 token，约等于 1000 token 的提示词配 350 token 的回答。大多数 RAG 和抽取流量远在这条线下方，大多数代码生成和长文写作远在上方。这一个比值，比任何榜单都更能决定模型选型。
+
+---
+
+## 但它们是 TokenPAPA 上同档最便宜的吗？
+
+**不是，而这正是会改变采购决策的部分。在 1500 入 / 400 出的对话请求上，同一条 Key 的七个模型每千次调用从 $0.171 到 $2.170。`gemini-3.8-flash` 是七个里最贵的，`qwen3.8-flash` 排第五。**
+
+| 模型 ID | 输入 /百万 | 输出 /百万 | 每千次对话（A） | 每千次文档（C） | 缓存后对话 | 缓存折让 |
+|---|---:|---:|---:|---:|---:|---:|
+| `doubao-seed-2-0-mini-260428` | $0.031 | $0.312 | **$0.171** | $0.870 | $0.171 | 未公布 |
+| `claude-haiku-5-5` | $0.01 | $0.50 | $0.215 | **$0.600** | $0.215 | 0% |
+| `hy4-flash` | $0.08 | $0.30 | $0.240 | $1.840 | **$0.153** | 96.2% |
+| `glm-5.3-flash` | $0.12 | $0.42 | $0.348 | $2.736 | $0.258 | 66.7% |
+| `mimo-v2.6-flash` | $0.156 | $0.3125 | $0.359 | $3.370 | $0.187 | 98.1% |
+| `qwen3.8-flash` | $0.12 | $0.50 | $0.380 | $2.800 | $0.262 | 87.5% |
+| `gemini-3.8-flash` | $0.62 | $3.10 | $2.170 | $14.880 | $1.542 | 90.0% |
+
+三点直接读出来:
+
+1. **`doubao-seed-2-0-mini-260428` 是冷启动地板价**，$0.031 / $0.312，输入比 Qwen3.8 Flash 低 4 倍、输出低 1.6 倍，每千次对话 $0.171。它没有公布缓存价，所以稳定前缀也压不下来。
+2. **`claude-haiku-5-5` 是输入侧地板价**，$0.01 每百万输入 token。但它 50.00 倍的输出倍率让它在对话和长回答上吃亏，在文档读取上完胜:**每千次「两万输入 token 文档」$0.600，Qwen3.8 Flash 是 $2.800，Gemini 3.8 Flash 是 $14.880。**
+3. **`hy4-flash` 是缓存地板价**，每千次对话 $0.153，因为 96.2% 的折让作用在 75% 的输入上。它也是唯一在长文档形态下缓存后仍低于 $1 的模型。
+
+> **关键结论:**「最便宜的模型」和「缓存后最便宜的模型」不是同一个。冷启动是 Doubao Seed 2.0 Mini 的 $0.171，一旦 75% 提示词命中缓存，Hy4 Flash 的 $0.153 反超。如果你的流量有固定系统提示词或大段不变的指令块，赢家会换人。
+
+---
+
+## Qwen3.8 Flash 在自己这个价位上最便宜吗？
+
+**不是。`glm-5.3-flash` 输入价同为 $0.12、输出价 $0.42 低 16%，在不走缓存时五种形态全都更便宜。**
+
+| 负载 | Qwen3.8 Flash 冷 | GLM-5.3 Flash 冷 | Qwen3.8 Flash 缓存 | GLM-5.3 Flash 缓存 |
+|---|---:|---:|---:|---:|
+| A. 对话 1500 / 400 | $0.380 | **$0.348** | $0.262 | **$0.258** |
+| B. 抽取 3000 / 100 | $0.410 | **$0.402** | **$0.174** | $0.222 |
+| C. 文档 20000 / 800 | $2.800 | **$2.736** | **$1.225** | $1.536 |
+| D. 代码 2000 / 1500 | $0.990 | **$0.870** | $0.833 | **$0.750** |
+| E. 长回答 1000 / 2000 | $1.120 | **$0.960** | $1.041 | **$0.900** |
+
+Qwen3.8 Flash 只有一个优势:更深的缓存折让，87.5% 对 66.7%。这个优势只在「输入既大又高度重复」时兑现 —— 75% 命中率下的形态 B 和 C，分别省 21.6% 和 20.3%。其他场景，以及所有首次调用，都是 GLM-5.3 Flash 更便宜。
+
+所以诚实的说法是:**Qwen3.8 Flash 并不是自己标价上最便宜的模型。** 只按价格在这两者之间选，先看缓存命中率；命中率低于 30% 左右的负载，没有理由因为成本把流量路由给 Qwen3.8 Flash。
+
+---
+
+## 提示缓存到底改变了什么？
+
+**对这一对模型来说，没有结构性改变，差距始终在 5.26x–6.15x；对整个低价梯队来说，改变一切 —— 平台上的缓存折让从 0% 一直跨到 98.1%，跨度比价格差异本身还大。**
+
+| 模型 ID | 缓存价 /百万 | 缓存折让 | 每千次对话（冷） | 每千次对话（75% 缓存） | 节省 |
+|---|---:|---:|---:|---:|---:|
+| `mimo-v2.6-flash` | $0.003 | 98.1% | $0.359 | $0.187 | 47.9% |
+| `hy4-flash` | $0.003 | 96.2% | $0.240 | $0.153 | 36.1% |
+| `gemini-3.8-flash` | $0.062 | 90.0% | $2.170 | $1.542 | 28.9% |
+| `qwen3.8-flash` | $0.015 | 87.5% | $0.380 | $0.262 | 31.1% |
+| `glm-5.3-flash` | $0.04 | 66.7% | $0.348 | $0.258 | 25.9% |
+| `claude-haiku-5-5` | $0.01 | 0% | $0.215 | $0.215 | 0.0% |
+| `doubao-seed-2-0-mini-260428` | — | — | $0.171 | $0.171 | 0.0% |
+
+有两个模型对缓存优化完全免疫。`claude-haiku-5-5` 的缓存输入价与 $0.01 的输入价相同，折让 0% —— 它便宜靠的是输入单价，不是复用。`doubao-seed-2-0-mini-260428` 根本没公布缓存价。
+
+缓存折让率也**不能**当作绝对节省的代理指标。`gemini-3.8-flash` 的折让率在表里排第三，缓存后每千次对话仍要 $1.542 —— 是 `qwen3.8-flash` 缓存后的 5.9 倍、`hy4-flash` 的 10.1 倍。折让率要乘上价格水平一起看，单独比折扣率没有任何意义。
+
+---
+
+## 便宜模型折算到「成功任务」上还便宜吗？
+
+**只有它失败得多到离谱时才不便宜。在 5.71 倍价差下，Qwen3.8 Flash 的成功率只要达到 Gemini 3.8 Flash 的 17.5%，每个成功任务的成本就打平。**
+
+「每成功任务成本 = 单次成本 ÷ 成功率」，所以低价模型只在成功率崩塌时才输:
+
+| 策略（形态 A，每千次请求） | 成本 | 对比全 Qwen | 对比全 Gemini |
+|---|---:|---:|---:|
+| 100% `qwen3.8-flash` | $0.380 | — | −82.5% |
+| 95% Qwen + 5% 升级到 Gemini | $0.470 | +23.6% | −78.4% |
+| 90% Qwen + 10% 升级 | $0.559 | +47.1% | −74.2% |
+| 85% Qwen + 15% 升级 | $0.649 | +70.7% | −70.1% |
+| 75% Qwen + 25% 升级 | $0.828 | +117.8% | −61.9% |
+| 100% `gemini-3.8-flash` | $2.170 | +471.1% | — |
+
+反直觉的地方是:所有混合策略的盈亏平衡点都是同一个 17.5%。也就是说，挂一条 15% 的升级通道，只有在便宜模型成功率低于 17.5% 时才比单跑 Qwen3.8 Flash 划算。**升级路由是质量保险，不是省钱手段** —— 按「你知道会失败的流量比例」给升级率封顶，把它记成保险费。
+
+> **关键结论:** 5.7 倍价差把质量门槛定得极低 —— 贵模型必须准确 5.7 倍才配得上差价。在 200–500 条标注样本上先测通过率，再为没验证过的能力付费。另外记住:85/15 的路由比单跑便宜模型贵 71%，但仍比全用贵模型便宜 70%。
+
+---
+
+## 怎么在自己的流量上验证这个差价？
+
+**两个模型 ID 走同一个客户端，每次调用记录 `usage` 自己算钱。下面这段代码对两个模型完全一样，只改字符串。**
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="https://tokenpapa.ai/v1", api_key="sk-your-key")
+
+PRICES = {  # 美元/百万 token：输入、输出、缓存输入
+    "qwen3.8-flash":    (0.12, 0.50, 0.015),
+    "gemini-3.8-flash": (0.62, 3.10, 0.062),
+}
+
+def run(model, prompt, max_tokens=800):
+    r = client.chat.completions.create(
+        model=model,
+        messages=[{"role": "user", "content": prompt}],
+        max_tokens=max_tokens,          # 始终设上限
+        temperature=0,
+    )
+    u = r.usage
+    cached = getattr(u.prompt_tokens_details, "cached_tokens", 0) or 0
+    pin, pout, pcache = (PRICES[model][0] / 1e6,
+                         PRICES[model][1] / 1e6,
+                         PRICES[model][2] / 1e6)
+    cost = (u.prompt_tokens - cached) * pin + cached * pcache + u.completion_tokens * pout
+    return r.choices[0].message.content, cost
+
+for model in PRICES:
+    text, cost = run(model, "用一句话总结这条工单：……")
+    print(f"{model}: ${cost:.6f}")
+```
+
+三个习惯能让对比可信:
+
+1. **缓存部分读 `cached_tokens`，不要用 `prompt_tokens` 全量计价。** 否则两个模型都被高估，而且唯一能改变排名的变量会被抹掉。
+2. **每次调用都设 `max_tokens`。** 输出是两张价目表里最贵的行 —— 输入价的 4.17 倍和 5.00 倍，模型多写一句，便宜对比就变成贵对比。
+3. **在同一批 200–500 条提示词上 A/B**，记录「每个被采纳答案的成本」而不是「每次调用成本」。这是唯一能跨过质量差异的指标。
+
+本文涉及的全部模型实时单价见 [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)。
+
+---
+
+## 那到底该怎么选？
+
+1. **高并发 flash 流量默认给 Qwen3.8 Flash**，除非你测得的质量差距能扛住 5.71 倍价差。每月一百万次对话请求，改这一个字符串就是从 $2,170 变 $380。
+2. **别把 Qwen3.8 Flash 当价格地板。** 输出偏重的流量里 `doubao-seed-2-0-mini-260428` 便宜 2.2 倍；长文档流量里 `claude-haiku-5-5` 便宜 4.7 倍；有稳定前缀的流量里 `hy4-flash` 是缓存地板价。
+3. **选 Qwen3.8 Flash 之前先比一下 GLM-5.3 Flash。** 输入同价、输出低 16%，五种形态冷启动都更便宜。Qwen3.8 Flash 只在缓存命中率超过约 30% 时才反超。
+4. **算交叉点，别背倍数。** `r = 输出 token ÷ 输入 token` 决定了几乎所有低价档选型:抽取和 RAG 在 0.03–0.10，对话约 0.27，代码约 0.75，长文超过 1.0。
+5. **缓存要按绝对值算。** $0.62 打九折还是 $0.062 每百万 —— 是 Qwen3.8 Flash 缓存价的六倍、Hy4 Flash 的二十倍。折扣率单独看毫无信息量。
+
+---
+
+## 常见问题
+
+### Gemini 3.8 Flash 和 Qwen3.8 Flash 哪个更便宜？
+
+Qwen3.8 Flash，所有负载形态都更便宜。它每百万输入 token **$0.12**、每百万输出 token **$0.50**，Gemini 3.8 Flash 是 **$0.62 和 $3.10** —— 输入差 5.17 倍、输出差 6.20 倍，折算到每千次请求是 **5.29 倍到 6.09 倍**。
+
+### 这两个模型每千次请求各要多少钱？
+
+1500 输入 / 400 输出的请求:**`qwen3.8-flash` $0.380，`gemini-3.8-flash` $2.170**。每月一百万次请求就是 $380 对 $2,170，同等流量每月差 $1,790。两万输入 token 的文档任务，每千次是 $2.800 对 $14.880。
+
+### Gemini 3.8 Flash 是最便宜的 Gemini 模型吗？
+
+不是。**`gemini-3.5-flash` 输入输出都按 $1.2115 计费**，输出倍率 1.00 倍，所以只有在输出低于输入 **31.3%** 时 Gemini 3.8 Flash 才更便宜。1000 入 / 2000 出的长回答，`gemini-3.5-flash` 每千次 $3.635，Gemini 3.8 Flash 是 $6.820。
+
+### Qwen3.8 Flash 是 TokenPAPA 上最便宜的模型吗？
+
+不是。**`doubao-seed-2-0-mini-260428` 的 $0.031/$0.312 是输出偏重场景的最低价**（每千次对话 $0.171），**`claude-haiku-5-5` 的 $0.01 输入价是输入偏重场景的最低价**（每千次两万 token 文档 $0.600，Qwen3.8 Flash 要 $2.800）。`glm-5.3-flash` 在同样输入价下输出更便宜。
+
+### 提示缓存会改变这两个模型的排名吗？
+
+不会。`gemini-3.8-flash` 缓存价 $0.062（折让 90.0%），`qwen3.8-flash` $0.015（87.5%），75% 命中率下差距仍是 **5.26x–6.15x**。但缓存会重排更大的低价梯队:`hy4-flash` 折让 96.2%、`mimo-v2.6-flash` 98.1%，而 `claude-haiku-5-5` 折让 0%、`doubao-seed-2-0-mini-260428` 没有公布缓存价。
+
+### 这两个模型能用同一个 API Key 调用吗？
+
+可以。两个模型 ID 都挂在**同一个 OpenAI 兼容 Key** 后面，base_url 为 `https://tokenpapa.ai/v1`，切换只是改一个 `model` 字符串 —— 不需要第二个供应商账号、第二份账单或换 SDK。比它们更便宜的那几个模型也在同一条 Key 上。
+
+---
+
+## 开始使用
+
+本文所有模型共用一条 Key，实验成本很低:改一个字符串，客户端不动，账单自己会说话。
+
+- 注册账号:[tokenpapa.ai/register](https://tokenpapa.ai/register)
+- 创建 API Key:[tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- 定预算前查实时单价:[tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- 按模型看消耗:[tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+- 已有 Key?直接登录:[tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+
+延伸阅读:[Gemini API 替代方案（同一条 Key）](https://doc.tokenpapa.ai/zh/docs/blog/gemini-api-alternatives-2026)、[高并发文本分类的最便宜模型](https://doc.tokenpapa.ai/zh/docs/blog/cheapest-llm-for-text-classification-2026)、[RAG 场景的模型选择](https://doc.tokenpapa.ai/zh/docs/blog/best-llm-for-rag-applications-2026)、[reasoning effort 到底多收多少钱](https://doc.tokenpapa.ai/zh/docs/blog/reasoning-effort-cost-tradeoff-2026)、[2026 定价速查表](https://doc.tokenpapa.ai/zh/docs/blog/llm-api-pricing-cheat-sheet-2026)。
+
+---
+
+*价格于 2026-12-27 读取自 TokenPAPA 公开定价接口，随时可能调整，做预测前请重新核对。负载形态是建模用的请求画像，不是生产流量的实测值 —— 换成你自己的 token 日志，算式依然成立。模型存在性与价格已核验；质量、跑分、上下文长度与参数量不在本文主张范围内。*

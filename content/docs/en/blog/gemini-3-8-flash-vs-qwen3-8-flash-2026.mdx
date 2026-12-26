@@ -1,0 +1,289 @@
+---
+title: "Gemini 3.8 Flash vs Qwen3.8 Flash: Which Flash Model Is Cheaper?"
+description: "Qwen3.8 Flash costs 5.17x less on input and 6.20x less on output than Gemini 3.8 Flash. Per-1,000-request tables for five workloads, plus who beats both."
+date: 2026-12-27
+authors: [tokenpapa]
+category: "Pricing Analysis"
+keywords: ["gemini 3.8 flash vs qwen3.8 flash", "qwen3.8-flash pricing", "gemini-3.8-flash pricing", "cheapest flash llm 2026", "flash model price comparison", "llm api cost per 1000 requests", "qwen3.8-flash vs glm-5.3-flash", "gemini 3.5 flash vs 3.8 flash cost", "cheapest llm for high volume traffic", "tokenpapa model pricing"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-27 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;Gemini 3.8 Flash vs Qwen3.8 Flash: Which Flash Model Is Cheaper?&quot;,&quot;description&quot;:&quot;Qwen3.8 Flash costs 5.17 times less on input tokens and 6.20 times less on output tokens than Gemini 3.8 Flash on TokenPAPA. Per-1000-request cost tables for five workload shapes, the formula behind the 5.29x to 6.09x range, and the three models that beat both on price.&quot;,&quot;datePublished&quot;:&quot;2026-12-27&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/en/docs/blog/gemini-3-8-flash-vs-qwen3-8-flash-2026&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Which is cheaper, Gemini 3.8 Flash or Qwen3.8 Flash?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Qwen3.8 Flash is cheaper at every workload shape. On TokenPAPA it is priced at 0.12 dollars per million input tokens and 0.50 dollars per million output tokens, against 0.62 and 3.10 for Gemini 3.8 Flash. That is 5.17x on input, 6.20x on output, and between 5.29x and 6.09x per 1000 real requests.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How much does 1000 requests cost on each model?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;For a 1500-input, 400-output request, 1000 calls cost 0.380 dollars on qwen3.8-flash and 2.170 dollars on gemini-3.8-flash. Scaled to one million requests per month that is 380 dollars versus 2170 dollars, a 1790 dollar monthly difference on the same traffic.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Is Gemini 3.8 Flash the cheapest Gemini model?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;No. gemini-3.5-flash charges 1.2115 dollars for both input and output, an output multiple of 1.00x. Gemini 3.8 Flash is cheaper only while output tokens stay below 31.3 percent of input tokens. Above that crossover, gemini-3.5-flash wins, for example 3.635 dollars against 6.820 dollars per 1000 long-answer requests.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Is Qwen3.8 Flash the cheapest model on TokenPAPA?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;No. doubao-seed-2-0-mini-260428 at 0.031 and 0.312 dollars per million tokens is the cheapest model for any output-heavy shape, and claude-haiku-5-5 at 0.01 dollars input wins every input-heavy shape, costing 0.600 dollars per 1000 requests on a 20000-input document task where qwen3.8-flash costs 2.800 dollars.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Does prompt caching change the ranking between these two models?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;No. gemini-3.8-flash caches at 0.062 dollars, a 90.0 percent discount, and qwen3.8-flash caches at 0.015 dollars, an 87.5 percent discount. At a 75 percent prefix hit the gap stays between 5.26x and 6.15x. Caching does reorder the wider cheap tier, because hy4-flash discounts 96.2 percent and mimo-v2.6-flash 98.1 percent while doubao-seed-2-0-mini has no published cache price at all.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Can I call both models with one API key?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Yes. On TokenPAPA both model IDs are served behind one OpenAI-compatible key at the base URL https://tokenpapa.ai/v1, so switching between them is a single model string change with no new account, SDK or billing relationship.&quot;}}]}" />
+
+# Gemini 3.8 Flash vs Qwen3.8 Flash: Which Flash Model Is Cheaper?
+
+**Qwen3.8 Flash is the cheaper model, by a wide and predictable margin. On TokenPAPA it is priced at $0.12 per million input tokens and $0.50 per million output tokens, against $0.62 and $3.10 for Gemini 3.8 Flash — 5.17x on input, 6.20x on output, and between 5.29x and 6.09x per 1,000 real requests depending on how much text your workload writes relative to what it reads.**
+
+That answer is arithmetic, and it is the easy half. The half that actually changes decisions is this: **neither model is the cheapest thing in its own price class on the platform.** Two other models are cheaper than Gemini 3.8 Flash at every workload shape, cold and warm, and a third matches Qwen3.8 Flash on input price while undercutting its output price by 16%.
+
+This page gives the exact per-1,000-request bills for five workload shapes, the one formula that explains why the multiple sits in a narrow 5.29x–6.09x band instead of moving freely, the crossover points that decide the cheaper tier, and what prompt caching does and does not change. Every model ID below is a real catalogue entry on TokenPAPA, callable with one OpenAI-compatible key.
+
+> **Verified 2026-12-27** against TokenPAPA's public pricing endpoint (`https://tokenpapa.ai/api/pricing`) and the rendered pricing page. **What this article does not claim:** it does not measure answer quality, benchmark scores, context windows or parameter counts for either model. The comparison is price-only and workload-modelled. Quality is the variable you must measure yourself, and the method for doing that appears near the end.
+
+---
+
+## Which model is cheaper per million tokens?
+
+**Qwen3.8 Flash: $0.12 in / $0.50 out versus $0.62 in / $3.10 out for Gemini 3.8 Flash.**
+
+| Model ID | Input /1M | Output /1M | Cached input /1M | Output multiple | Cache discount |
+|---|---:|---:|---:|---:|---:|
+| `qwen3.8-flash` | $0.12 | $0.50 | $0.015 | 4.17x | 87.5% |
+| `gemini-3.8-flash` | $0.62 | $3.10 | $0.062 | 5.00x | 90.0% |
+| *(difference)* | *5.17x* | *6.20x* | *4.13x* | — | — |
+
+Two details matter more than the headline.
+
+**Both models are in the same output-multiple class.** Gemini 3.8 Flash charges exactly 5.00x its input price for output; Qwen3.8 Flash charges 4.17x. When two models have similar output multiples, the ratio between their bills barely reacts to workload shape — which is why the gap in this article never leaves the 5.2x–6.2x window. If you were comparing, say, `gemini-3.5-flash` (1.00x) with `claude-haiku-5-5` (50.00x), the same workload change would move the ranking, not just the magnitude.
+
+**Cache discounts are close enough to cancel.** 90.0% versus 87.5% is a 2.5-point difference against a 5x price difference. Caching cannot rescue Gemini 3.8 Flash here, and no realistic prefix-hit rate closes the gap.
+
+> **Key insight:** Comparing two models with nearly identical output multiples means the price ratio is structural, not workload-dependent. Decide on that ratio first, then spend your optimisation effort on the shape variables — cache hit rate, output length, routing — where the ranking can actually move.
+
+---
+
+## How much does the gap cost per 1,000 requests?
+
+**$0.380 versus $2.170 on a typical chat request; the absolute gap ranges from $1.76 to $12.08 per 1,000 calls across the five shapes below.**
+
+| Workload shape | out/in ratio | Gemini 3.8 Flash | Qwen3.8 Flash | Gap | Gemini warm | Qwen warm | Gap |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A. Chat: 1,500 in / 400 out | 0.267 | $2.170 | $0.380 | **5.71x** | $1.542 | $0.262 | 5.89x |
+| B. Extraction: 3,000 in / 100 out | 0.033 | $2.170 | $0.410 | **5.29x** | $0.914 | $0.174 | 5.26x |
+| C. Long document: 20,000 in / 800 out | 0.040 | $14.880 | $2.800 | **5.31x** | $6.510 | $1.225 | 5.31x |
+| D. Code: 2,000 in / 1,500 out | 0.750 | $5.890 | $0.990 | **5.95x** | $5.053 | $0.833 | 6.07x |
+| E. Long answer: 1,000 in / 2,000 out | 2.000 | $6.820 | $1.120 | **6.09x** | $6.402 | $1.041 | 6.15x |
+
+"Warm" means 75% of input tokens hit a cached prefix; output tokens are never cached.
+
+The absolute numbers in that table are what a budget conversation should use. A product doing one million chat-shaped requests per month pays **$380 on `qwen3.8-flash` and $2,170 on `gemini-3.8-flash`** — a $1,790 monthly gap on identical traffic. At ten million requests the same traffic costs $3,800 versus $21,700. Nothing else in your stack changes: same key, same endpoint, same client code, one string.
+
+> **Key insight:** Across five very different workloads the multiple stays inside 5.29x–6.09x while the absolute gap moves by 6.9x, from $1.76 to $12.08 per 1,000 calls. Percentage comparisons hide that swing; monthly bills do not. Always convert to your own request volume before choosing.
+
+---
+
+## Why is the multiple 5.29x to 6.09x instead of a flat 5x?
+
+**Because the bill is a weighted sum of two prices, and the weights change with output length. For a workload that writes `r` output tokens per input token, the ratio between the two models is `(0.62 + 3.10r) / (0.12 + 0.50r)` — a curve that rises from 5.17x at `r = 0` and approaches 6.20x as output grows without limit.**
+
+| Output-per-input ratio `r` | Example workload | Gemini ÷ Qwen |
+|---:|---|---:|
+| 0.00 | pure input, no generation | 5.17x |
+| 0.033 | extraction, 3,000 in / 100 out | 5.29x |
+| 0.267 | chat, 1,500 in / 400 out | 5.71x |
+| 0.750 | code, 2,000 in / 1,500 out | 5.95x |
+| 1.000 | balanced | 6.00x |
+| 2.000 | long answer, 1,000 in / 2,000 out | 6.09x |
+| 10.00 | near-pure generation | 6.18x |
+
+The direction is determined by the output multiples: the model with the *smaller* output multiple (Qwen at 4.17x) becomes relatively cheaper as writing dominates, so the gap widens. It can never exceed the output-price ratio of 6.20x and never fall below the input-price ratio of 5.17x. That is a useful ceiling: **no workload you can invent brings these two models within 5.17x of each other on price.**
+
+The practical reading is that the shape question is settled for this pair, and the remaining decisions are about something else entirely — whether the cheaper model is good enough, and whether a third model is cheaper still.
+
+---
+
+## Does workload shape ever flip the ranking between these two?
+
+**No. `qwen3.8-flash` is cheaper on both axes — 0.12 against 0.62 and 0.50 against 3.10 — and when one model is cheaper on every line item it wins at every shape, cold and warm. A crossover only exists when two models trade off: cheaper input but dearer output, or the reverse.**
+
+That distinction is worth internalising, because a whole class of "which model is cheaper" articles is really a crossover problem in disguise. Here is where the real crossovers sit in the same price band:
+
+| Pair | Crossover `r` | What it means |
+|---|---:|---|
+| `claude-haiku-5-5` vs `doubao-seed-2-0-mini-260428` | 0.1117 | Haiku wins while output < 11.2% of input |
+| `claude-haiku-5-5` vs `hy4-flash` | 0.3500 | Haiku wins while output < 35.0% of input |
+| `gemini-3.8-flash` vs `gemini-3.5-flash` | 0.3132 | 3.8 Flash wins while output < 31.3% of input |
+| `qwen3.8-flash` vs `gemini-3.8-flash` | none | Qwen wins at every shape |
+| `doubao-seed-2-0-mini-260428` vs `gemini-3.8-flash` | none | Doubao wins at every shape |
+| `hy4-flash` vs `gemini-3.8-flash` | none | Hy4 Flash wins at every shape |
+
+A crossover at `r = 0.35` sounds technical until you translate it: 0.35 output tokens per input token is a chat answer of roughly 350 tokens on a 1,000-token prompt. Most RAG and extraction traffic sits far below that line; most code generation and long-form writing sits far above it. That single ratio decides more model choices than any leaderboard.
+
+---
+
+## But is either model the cheapest flash-class option on TokenPAPA?
+
+**No, and this is the part that changes procurement decisions. On a 1,500-in / 400-out chat request, seven models on the same key cost from $0.171 to $2.170 per 1,000 calls. `gemini-3.8-flash` is the most expensive of all seven, and `qwen3.8-flash` is fifth.**
+
+| Model ID | Input /1M | Output /1M | 1,000 chats (A) | 1,000 docs (C) | Warm chats | Cache discount |
+|---|---:|---:|---:|---:|---:|---:|
+| `doubao-seed-2-0-mini-260428` | $0.031 | $0.312 | **$0.171** | $0.870 | $0.171 | none published |
+| `claude-haiku-5-5` | $0.01 | $0.50 | $0.215 | **$0.600** | $0.215 | 0% |
+| `hy4-flash` | $0.08 | $0.30 | $0.240 | $1.840 | **$0.153** | 96.2% |
+| `glm-5.3-flash` | $0.12 | $0.42 | $0.348 | $2.736 | $0.258 | 66.7% |
+| `mimo-v2.6-flash` | $0.156 | $0.3125 | $0.359 | $3.370 | $0.187 | 98.1% |
+| `qwen3.8-flash` | $0.12 | $0.50 | $0.380 | $2.800 | $0.262 | 87.5% |
+| `gemini-3.8-flash` | $0.62 | $3.10 | $2.170 | $14.880 | $1.542 | 90.0% |
+
+Three readings follow directly from the table.
+
+1. **`doubao-seed-2-0-mini-260428` is the cold-start price floor** at $0.031/$0.312 — 4x cheaper than Qwen3.8 Flash on input and 1.6x cheaper on output, $0.171 per 1,000 chats. It also publishes no cache price, so it cannot get cheaper with a stable prefix.
+2. **`claude-haiku-5-5` is the input-side floor** at $0.01 per million input tokens. Its 50.00x output multiple is the reason it loses on chat and long answers but wins decisively on document reading: **$0.600 per 1,000 twenty-thousand-token documents versus $2.800 on Qwen3.8 Flash and $14.880 on Gemini 3.8 Flash.**
+3. **`hy4-flash` is the warm floor** at $0.153 per 1,000 chats, because a 96.2% cache discount applies to 75% of the input. It is also the only model here that stays under $1 for the long-document shape warm.
+
+> **Key insight:** The cheapest model and the cheapest *warm* model are different models. Doubao Seed 2.0 Mini leads cold at $0.171 per 1,000 chats; Hy4 Flash leads once 75% of the prompt is cached at $0.153. If your traffic has a stable system prompt or a long fixed instruction block, the winner changes.
+
+---
+
+## Is Qwen3.8 Flash the cheapest at its own input price?
+
+**No. `glm-5.3-flash` charges the same $0.12 per million input tokens and $0.42 per million output tokens — 16% less on output — so it is cheaper on every shape when nothing is cached.**
+
+| Workload | Qwen3.8 Flash cold | GLM-5.3 Flash cold | Qwen3.8 Flash warm | GLM-5.3 Flash warm |
+|---|---:|---:|---:|---:|
+| A. Chat 1,500 / 400 | $0.380 | **$0.348** | $0.262 | **$0.258** |
+| B. Extract 3,000 / 100 | $0.410 | **$0.402** | **$0.174** | $0.222 |
+| C. Document 20,000 / 800 | $2.800 | **$2.736** | **$1.225** | $1.536 |
+| D. Code 2,000 / 1,500 | $0.990 | **$0.870** | $0.833 | **$0.750** |
+| E. Long answer 1,000 / 2,000 | $1.120 | **$0.960** | $1.041 | **$0.900** |
+
+Qwen3.8 Flash has exactly one advantage: a deeper cache discount, 87.5% against 66.7%. That advantage only pays off where the input is both large and highly repetitive — shapes B and C at a 75% hit rate, where it saves 21.6% and 20.3% respectively. Everywhere else, and always on first-call traffic, GLM-5.3 Flash is the cheaper of the two.
+
+So the honest framing is: **Qwen3.8 Flash is not the cheapest model at its own headline input price.** If you are choosing between these two on price alone, look at your cache-hit rate first; a workload under roughly 30% prefix hits should not be routed to Qwen3.8 Flash over GLM-5.3 Flash on cost grounds.
+
+---
+
+## What does prompt caching actually change?
+
+**Within this pair, nothing structural: the gap stays between 5.26x and 6.15x. Across the cheap tier, everything — cache discounts on this platform range from 0% to 98.1%, which is a bigger spread than the price differences themselves.**
+
+| Model ID | Cached input /1M | Cache discount | 1,000 chats cold | 1,000 chats warm (75%) | Saving |
+|---|---:|---:|---:|---:|---:|
+| `mimo-v2.6-flash` | $0.003 | 98.1% | $0.359 | $0.187 | 47.9% |
+| `hy4-flash` | $0.003 | 96.2% | $0.240 | $0.153 | 36.1% |
+| `gemini-3.8-flash` | $0.062 | 90.0% | $2.170 | $1.542 | 28.9% |
+| `qwen3.8-flash` | $0.015 | 87.5% | $0.380 | $0.262 | 31.1% |
+| `glm-5.3-flash` | $0.04 | 66.7% | $0.348 | $0.258 | 25.9% |
+| `claude-haiku-5-5` | $0.01 | 0% | $0.215 | $0.215 | 0.0% |
+| `doubao-seed-2-0-mini-260428` | — | — | $0.171 | $0.171 | 0.0% |
+
+Two models are structurally immune to caching optimisation. `claude-haiku-5-5` publishes a cached-input price identical to its $0.01 input price, so the discount is 0% — its cheapness comes entirely from the input rate, not from reuse. `doubao-seed-2-0-mini-260428` publishes no cached price at all.
+
+Cache discounts are also **not** a proxy for absolute savings. `gemini-3.8-flash` has the third-deepest discount in the table and still costs $1.542 per 1,000 warm chats — 5.9x the warm cost of `qwen3.8-flash` and 10.1x the warm cost of `hy4-flash`. Multiply the discount rate by the price level, never compare discount rates alone.
+
+---
+
+## Does the cheaper model cost more per successful task?
+
+**Only if it fails enormously more often. At a 5.71x price gap, Qwen3.8 Flash can be right just 17.5% as often as Gemini 3.8 Flash and still be the cheaper option per solved request.**
+
+Cost per solved request is `cost per call ÷ pass rate`, so the cheap tier only loses when its pass rate collapses:
+
+| Strategy (shape A, per 1,000 requests) | Cost | vs all-Qwen | vs all-Gemini |
+|---|---:|---:|---:|
+| 100% `qwen3.8-flash` | $0.380 | — | −82.5% |
+| 95% Qwen, 5% Gemini escalation | $0.470 | +23.6% | −78.4% |
+| 90% Qwen, 10% Gemini | $0.559 | +47.1% | −74.2% |
+| 85% Qwen, 15% Gemini | $0.649 | +70.7% | −70.1% |
+| 75% Qwen, 25% Gemini | $0.828 | +117.8% | −61.9% |
+| 100% `gemini-3.8-flash` | $2.170 | +471.1% | — |
+
+The break-even is the same 17.5% for the hybrid strategies, which is the counter-intuitive part: adding a 15% escalation tier only beats running Qwen3.8 Flash alone if the cheap model's success rate is below 17.5%. Escalation is a quality hedge, not a cost saving — budget it as insurance and cap the escalation rate at the share of traffic you know fails.
+
+> **Key insight:** A 5.7x price gap sets the quality bar very low — the expensive model must be right 5.7 times as often to justify itself. Measure pass rates on 200–500 labelled cases before you pay for capability you have not verified, and remember that a routed 85/15 split costs 71% more than the cheap model alone while still landing 70% under the expensive one.
+
+---
+
+## How do you verify the gap on your own traffic?
+
+**Run both model IDs through one client, log `usage` per call, and price the tokens yourself. The pattern below is the same code for both models — only the string changes.**
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="https://tokenpapa.ai/v1", api_key="sk-your-key")
+
+PRICES = {  # USD per 1M tokens: input, output, cached input
+    "qwen3.8-flash":   (0.12, 0.50, 0.015),
+    "gemini-3.8-flash": (0.62, 3.10, 0.062),
+}
+
+def run(model, prompt, max_tokens=800):
+    r = client.chat.completions.create(
+        model=model,
+        messages=[{"role": "user", "content": prompt}],
+        max_tokens=max_tokens,          # always set a ceiling
+        temperature=0,
+    )
+    u = r.usage
+    cached = getattr(u.prompt_tokens_details, "cached_tokens", 0) or 0
+    pin = PRICES[model][0] / 1e6
+    pout = PRICES[model][1] / 1e6
+    pcache = PRICES[model][2] / 1e6
+    cost = (u.prompt_tokens - cached) * pin + cached * pcache + u.completion_tokens * pout
+    return r.choices[0].message.content, cost
+
+for model in PRICES:
+    text, cost = run(model, "Summarise this ticket in one line: ...")
+    print(f"{model}: ${cost:.6f}")
+```
+
+Three habits make the comparison trustworthy:
+
+1. **Read `cached_tokens`, not `prompt_tokens`, for the cached portion.** If you price every input token at the full rate you will overstate both models and hide the one place where their ranking can move.
+2. **Set `max_tokens` on every call.** Output is the expensive line in both price sheets — 4.17x and 5.00x the input rate — and a model that rambles past your needs turns a cheap comparison into an expensive one.
+3. **A/B on the same 200–500 prompts** and record cost per accepted answer, not cost per call. That is the only metric that survives a quality difference.
+
+Current per-1M prices for every model in this article live at [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing).
+
+---
+
+## What should you actually ship?
+
+1. **Default high-volume flash traffic to Qwen3.8 Flash over Gemini 3.8 Flash** unless you have measured a quality gap that survives the 5.71x price difference. On a million chat-shaped requests per month that single string change moves $2,170 to $380.
+2. **Do not treat Qwen3.8 Flash as the price floor.** For output-heavy traffic, `doubao-seed-2-0-mini-260428` is 2.2x cheaper cold; for long-document traffic, `claude-haiku-5-5` is 4.7x cheaper; for cached-prefix traffic, `hy4-flash` is the warm floor.
+3. **Compare GLM-5.3 Flash before committing to Qwen3.8 Flash.** Same input price, 16% cheaper output, cheaper on all five shapes cold. Qwen3.8 Flash wins only above roughly 30% prefix-hit traffic.
+4. **Compute the crossover, not the headline.** `r = output tokens ÷ input tokens` decides almost every cheap-tier choice. Extraction and RAG sit near 0.03–0.10; chat near 0.27; code near 0.75; long-form above 1.0.
+5. **Price caches in absolute terms.** A 90% discount on $0.62 is still $0.062 per million tokens — six times Qwen3.8 Flash's cached rate and twenty times Hy4 Flash's. Discount rate alone tells you nothing.
+
+---
+
+## FAQ
+
+### Which is cheaper, Gemini 3.8 Flash or Qwen3.8 Flash?
+
+Qwen3.8 Flash, at every workload shape. It is priced at **$0.12 per million input tokens and $0.50 per million output tokens**, against **$0.62 and $3.10** for Gemini 3.8 Flash — 5.17x on input, 6.20x on output, and **5.29x to 6.09x per 1,000 requests** once you account for the mix of reading and writing.
+
+### How much does 1,000 requests cost on each model?
+
+For a 1,500-input / 400-output request: **$0.380 on `qwen3.8-flash`, $2.170 on `gemini-3.8-flash`**. At one million requests per month that is $380 versus $2,170 — a $1,790 monthly difference on identical traffic. On a 20,000-input document task the same 1,000 calls cost $2.800 and $14.880.
+
+### Is Gemini 3.8 Flash the cheapest Gemini model?
+
+No. **`gemini-3.5-flash` charges $1.2115 for both input and output** — an output multiple of 1.00x — so Gemini 3.8 Flash is cheaper only while output stays below **31.3% of input tokens**. On a 1,000-in / 2,000-out long answer, `gemini-3.5-flash` costs $3.635 per 1,000 calls against $6.820.
+
+### Is Qwen3.8 Flash the cheapest model on TokenPAPA?
+
+No. **`doubao-seed-2-0-mini-260428` at $0.031/$0.312 is cheapest for output-heavy shapes** ($0.171 per 1,000 chats) and **`claude-haiku-5-5` at $0.01 input is cheapest for input-heavy shapes** ($0.600 per 1,000 twenty-thousand-token documents, versus $2.800 on Qwen3.8 Flash). `glm-5.3-flash` also undercuts Qwen3.8 Flash on output at the same input price.
+
+### Does prompt caching change the ranking between these two?
+
+No. `gemini-3.8-flash` caches at $0.062 (90.0% discount) and `qwen3.8-flash` at $0.015 (87.5%), so at a 75% prefix hit the gap stays between **5.26x and 6.15x**. Caching does reorder the wider cheap tier, because `hy4-flash` discounts 96.2% and `mimo-v2.6-flash` 98.1%, while `claude-haiku-5-5` discounts 0% and `doubao-seed-2-0-mini-260428` publishes no cache price.
+
+### Can I call both models with one API key?
+
+Yes. Both model IDs are served behind **one OpenAI-compatible key** at `https://tokenpapa.ai/v1`, so switching between them is a single `model` string change — no second vendor account, no separate invoice, no SDK swap. The same key also reaches the models that beat both on price.
+
+---
+
+## Get started
+
+Every model in this article runs on the same key, so the experiment is cheap: change one string, keep the client, compare the invoice.
+
+- Create an account: [tokenpapa.ai/register](https://tokenpapa.ai/register)
+- Create an API key: [tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- Check live per-1M prices before sizing a budget: [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing)
+- Track spend per model: [tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+- Already have a key? Sign in at [tokenpapa.ai/sign-in](https://tokenpapa.ai/sign-in)
+
+Related reading: [Gemini API alternatives that share one key](https://doc.tokenpapa.ai/en/docs/blog/gemini-api-alternatives-2026), [the cheapest models for high-volume classification](https://doc.tokenpapa.ai/en/docs/blog/cheapest-llm-for-text-classification-2026), [how context length changes the bill](https://doc.tokenpapa.ai/en/docs/blog/best-llm-for-rag-applications-2026), [what reasoning effort costs](https://doc.tokenpapa.ai/en/docs/blog/reasoning-effort-cost-tradeoff-2026), [the 2026 pricing cheat sheet](https://doc.tokenpapa.ai/en/docs/blog/llm-api-pricing-cheat-sheet-2026).
+
+---
+
+*Prices read from TokenPAPA's public pricing endpoint on 2026-12-27 and change without notice; re-check before forecasting. Workload shapes are modelled request profiles, not measurements of production traffic — substitute your own token logs and the arithmetic holds. Model existence and pricing are verified; quality, benchmark, context-window and parameter-count claims are deliberately absent.*

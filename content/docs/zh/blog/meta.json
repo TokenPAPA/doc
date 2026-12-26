@@ -4,6 +4,7 @@
   "icon": "Newspaper",
   "root": true,
   "pages": [
+    "gemini-3-8-flash-vs-qwen3-8-flash-2026",
     "reasoning-effort-cost-tradeoff-2026",
     "batch-llm-processing-cost-2026",
     "model-deprecation-migration-playbook-2026",
