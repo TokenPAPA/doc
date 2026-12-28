@@ -1,0 +1,324 @@
+---
+title: "What 1,000 LLM API Requests Actually Cost in 2026"
+description: "1,000 LLM API requests cost $0.31 to $62.26 depending on one variable: the output/input token ratio. The 200x gap explained, with a full lookup table."
+date: 2026-12-29
+authors: [tokenpapa]
+category: "Pricing Analysis"
+keywords: ["llm api cost per 1000 requests", "cost per 1000 api calls", "cheapest llm api per request", "llm api pricing calculator", "output to input token ratio", "llm cost per request comparison", "tokenpapa pricing per 1000 requests", "llm api budget planning 2026", "prompt caching cost savings", "llm api cost per million tokens"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-29 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;What Do 1000 LLM API Requests Cost in 2026? It Is a Curve, Not a Price&quot;,&quot;description&quot;:&quot;1000 LLM API requests cost 0.31 dollars on the cheapest token-priced model and 62.26 dollars on the most expensive, a 200x spread. One variable, the output to input token ratio, explains the entire ranking and flips the winner twice.&quot;,&quot;datePublished&quot;:&quot;2026-12-29&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/en/docs/blog/llm-api-cost-per-1000-requests-2026&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How much do 1000 LLM API requests cost?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;For a request that reads 3000 tokens and writes 700, 1000 calls cost between 0.31 dollars and 62.26 dollars across the 20 models priced in this article. doubao-seed-2-0-mini-260428 is cheapest at 0.31 and claude-fable-5-1 is most expensive at 62.26, a 200x spread for identical traffic volume.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Which LLM API is cheapest per 1000 requests?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;It depends on one ratio: output tokens divided by input tokens, called r. Below r equals 0.1117 claude-haiku-5-5 wins at 0.01 dollars input. Between 0.1117 and 4.0833 doubao-seed-2-0-mini-260428 wins at 0.031 input and 0.312 output. Above 4.0833 hy4-flash wins at 0.08 input and 0.30 output. There is no single cheapest model in the abstract.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Why is claude-haiku-5-5 cheapest when its output price is 50 times its input price?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Because input volume dominates most workloads. At a ratio of 0.05 the output half of the bill is only 71 percent the size of the input half, so a 50x output multiple applied to a small output still costs less than a cheaper multiple applied to a larger input. haiku holds 0.0100 dollars input, the lowest published input price in this comparison.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;What output to input ratio do real applications have?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Between 0.0016 and 1.23 across eight modelled production shapes. Long-context question answering on a 500K token document runs at 0.0016, classification at 0.032, support ticket resolution at 0.027, RAG answers at 0.0625, meeting summaries at 0.088, an eight-turn chat at 0.194, and document translation at 1.23. Seven of eight sit below 0.2.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Does prompt caching change which model is cheapest per request?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;It changes the winner in half the shapes but never in the expensive tier. At a 75 percent prefix hit hy4-flash, which discounts input by 96.25 percent, becomes cheapest for RAG answers, meeting summaries, chat turns and translation, beating claude-haiku-5-5 which publishes a 0 percent cache discount. The gap between the cheapest and most expensive tier stays roughly 200x.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Can I call all of these models with one API key?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Yes. On TokenPAPA every model ID in this article is served behind one OpenAI-compatible key at the base URL https://tokenpapa.ai/v1. Switching models is a single model string change with no new SDK, account or billing relationship.&quot;}}]}" />
+
+# What Do 1,000 LLM API Requests Cost in 2026? It Is a Curve, Not a Price
+
+**For a request that reads 3,000 input tokens and writes 700 output tokens, 1,000 calls cost $0.31 on the cheapest token-priced model on TokenPAPA and $62.26 on the most expensive. That is a 200x spread for identical traffic volume — same number of requests, same billing period, same integration.**
+
+The spread is not the interesting part. The interesting part is that **the ranking between models is decided by a single number you control**, and that number is not your request count. It is your output-to-input token ratio. Change only that ratio, holding request volume fixed, and the cheapest model flips twice: from `claude-haiku-5-5` to `doubao-seed-2-0-mini-260428` at a ratio of 0.1117, then to `hy4-flash` at 4.0833.
+
+Most "cost per 1,000 requests" answers you will read pick one arbitrary request shape, run the arithmetic once, and publish a single number as if it were a property of the model. It is not. It is a property of the shape. This page gives you the whole curve instead: a lookup table across seven shapes, the two break-even points, the real ratios measured for eight production workloads, and what prompt caching does to all of it.
+
+> **Verified 2026-12-29** against TokenPAPA's public pricing endpoint (`https://tokenpapa.ai/api/pricing`, 93 catalogue entries of which 83 are token-priced) and the rendered pricing pages for each model named. **What this article does not claim:** it does not measure answer quality, benchmark scores, context windows, or parameter counts. It is a price-and-arithmetic analysis. Quality is the variable you must measure yourself, and the method for doing that appears near the end.
+
+---
+
+## The short answer: $0.31 to $62.26 for the same 1,000 calls
+
+The reference shape used throughout this section is a 3,000-token prompt with a 700-token completion — roughly a support-reply or a RAG answer with a chunky retrieval context. The ratio r = 700 / 3,000 = 0.2333. All prices are per million tokens, taken from the live pricing endpoint:
+
+| Model | Input $/1M | Output $/1M | Cost per 1,000 requests |
+|---|---:|---:|---:|
+| doubao-seed-2-0-mini-260428 | 0.0310 | 0.3120 | **$0.311** |
+| claude-haiku-5-5 | 0.0100 | 0.5000 | $0.380 |
+| hy4-flash | 0.0800 | 0.3000 | $0.450 |
+| glm-5.3-flash | 0.1200 | 0.4200 | $0.654 |
+| mimo-v2.6-flash | 0.1560 | 0.3125 | $0.687 |
+| qwen3.8-flash | 0.1200 | 0.5000 | $0.710 |
+| minimax-m3.1-flash | 0.1600 | 0.6300 | $0.921 |
+| qwen3.7-plus | 0.2000 | 0.8300 | $1.181 |
+| deepseek-v4-flash | 0.3000 | 1.2000 | $1.740 |
+| qwen3.7-max | 0.6200 | 1.6600 | $3.022 |
+| gemini-3.8-flash | 0.6200 | 3.1000 | $4.030 |
+| gemini-3.5-flash | 1.2115 | 1.2115 | $4.483 |
+| gemini-4-argon | 1.6400 | 8.2000 | $10.660 |
+| gpt-6.2-sol | 1.8000 | 9.2000 | $11.840 |
+| claude-sonnet-5-5 | 1.8600 | 9.3000 | $12.090 |
+| claude-opus-5-5 | 3.7200 | 18.6000 | $24.180 |
+| gpt-5.6-sol | 4.6400 | 37.1200 | $39.904 |
+| gpt-6.2-astra | 7.3000 | 36.0000 | $47.100 |
+| gpt-6.3-astra | 7.3200 | 36.6200 | $47.594 |
+| claude-fable-5-1 | 9.6000 | 47.8000 | $62.260 |
+
+Two things in that table are worth pausing on before anything else.
+
+First, **the cheapest model is not the one with the cheapest output.** `claude-haiku-5-5` has the lowest input price on the entire platform ($0.01) but an output price 50x higher than its input. `mimo-v2.6-flash` has an output multiple of just 2.00x — the flattest curve among the cheap models — yet it lands at $0.687, more than twice haiku's bill. At this ratio, input volume is what you are paying for, so the input price is what sorts the table.
+
+Second, **the expensive tier is not uniformly expensive for the reason you expect.** `gpt-6.2-astra` and `claude-fable-5-1` cost 151x and 200x what doubao-seed-2-0-mini costs, while charging 235x and 310x on input and only 115x and 153x on output. The per-request multiple lands *below* the input multiple because output dominates their bill, and output is where their completion ratios (4.93x and 4.98x) are comparatively civilised. Expensive models are expensive mostly in their input price, not their completion ratio.
+
+> **Key insight**: Per-request cost is not a model attribute, it is a function of two variables — the model's (input price, output price) pair and your workload's output/input ratio. Publishing one without the other is how procurement decisions get made against the wrong number.
+
+Scaled up, the same 1,000-request table becomes a budget line: at 100,000 requests per month this shape costs **$31** on the cheapest model and **$6,226** on the most expensive. At one million requests per month it is **$311 against $62,260** — a difference larger than most engineering salaries, on traffic that is byte-for-byte identical in volume.
+
+---
+
+## Why one number cannot answer the question: the r factor
+
+Every request you send has two token counts that get billed at two different rates, and the ratio between them is the only workload variable that matters.
+
+Define **r = output tokens ÷ input tokens**. Then for a request with I input tokens:
+
+```
+cost per 1,000 requests = 1,000 × I × (p_in + r × p_out) / 1,000,000
+```
+
+where `p_in` and `p_out` are the two per-million prices. Everything else — request count, prompt length changes, model switching — enters through I and r, and r is the part people leave out.
+
+Look at what the formula does at extreme r. As r approaches zero (a classification call that reads 370 tokens and emits 12), the `r × p_out` term vanishes and the model is ranked **purely by input price**. As r grows past 1 (translation, where the answer is longer than the question), the `r × p_out` term dominates and the model is ranked **purely by output price**. Those are two completely different sort orders derived from the same price list.
+
+This is why "which API is cheapest" has no answer and "which API is cheapest *for my shape*" does. The transition between the two regimes is not gradual smoothing — it is a small number of discrete crossovers, and there are only two of them in the cheap tier.
+
+---
+
+## The lookup table: $ per 1,000 requests at seven shapes
+
+Instead of picking a ratio for you, here is the full surface. Input is fixed at 3,000 tokens and r varies from 0.05 (60 output tokens) to 5.0 (15,000 output tokens). Read the row of the model you are considering, then the column matching how much text your application writes.
+
+| Model | r=0.05 | r=0.1 | r=0.25 | r=0.5 | r=1.0 | r=2.0 | r=5.0 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| claude-haiku-5-5 | **$0.105** | **$0.180** | $0.405 | $0.780 | $1.530 | $3.030 | $7.530 |
+| doubao-seed-2-0-mini-260428 | $0.140 | $0.187 | **$0.327** | **$0.561** | **$1.029** | **$1.965** | $4.773 |
+| hy4-flash | $0.285 | $0.330 | $0.465 | $0.690 | $1.140 | $2.040 | **$4.740** |
+| glm-5.3-flash | $0.423 | $0.486 | $0.675 | $0.990 | $1.620 | $2.880 | $6.660 |
+| qwen3.8-flash | $0.435 | $0.510 | $0.735 | $1.110 | $1.860 | $3.360 | $7.860 |
+| mimo-v2.6-flash | $0.515 | $0.562 | $0.702 | $0.937 | $1.406 | $2.343 | $5.156 |
+| minimax-m3.1-flash | $0.575 | $0.669 | $0.953 | $1.425 | $2.370 | $4.260 | $9.930 |
+| qwen3.7-plus | $0.725 | $0.849 | $1.223 | $1.845 | $3.090 | $5.580 | $13.050 |
+| deepseek-v4-flash | $1.080 | $1.260 | $1.800 | $2.700 | $4.500 | $8.100 | $18.900 |
+| qwen3.7-max | $2.109 | $2.358 | $3.105 | $4.350 | $6.840 | $11.820 | $26.760 |
+| gemini-3.8-flash | $2.325 | $2.790 | $4.185 | $6.510 | $11.160 | $20.460 | $48.360 |
+| gemini-3.5-flash | $3.816 | $3.998 | $4.543 | $5.452 | $7.269 | $10.903 | $21.807 |
+| gemini-4-argon | $6.150 | $7.380 | $11.070 | $17.220 | $29.520 | $54.120 | $127.920 |
+| gpt-6.2-sol | $6.780 | $8.160 | $12.300 | $19.200 | $33.000 | $60.600 | $143.400 |
+| claude-sonnet-5-5 | $6.975 | $8.370 | $12.555 | $19.530 | $33.480 | $61.380 | $145.080 |
+| claude-opus-5-5 | $13.950 | $16.740 | $25.110 | $39.060 | $66.960 | $122.760 | $290.160 |
+| gpt-5.6-sol | $19.488 | $25.056 | $41.760 | $69.600 | $125.280 | $236.640 | $570.720 |
+| gpt-6.2-astra | $27.300 | $32.700 | $48.900 | $75.900 | $129.900 | $237.900 | $561.900 |
+| claude-fable-5-1 | $35.970 | $43.140 | $64.650 | $100.500 | $172.200 | $315.600 | $745.800 |
+
+Read down the first column and `claude-haiku-5-5` wins by 33% over the runner-up. Read down the last column and it finishes fifth, 59% behind `hy4-flash`. Same model, same price list, opposite conclusion — the only change is how many tokens the answer uses.
+
+One structural observation from the table: **`mimo-v2.6-flash` is the only cheap model that climbs the ranking as r rises** — sixth at r = 0.05, third at r = 5.0 — because its 2.00x completion ratio is the smallest of the group. It never actually wins, but it is the model you would pick if you were unsure about your shape and wanted to stop thinking about it: it is never more than 5x off the leader at any ratio, and within 2.2x once output exceeds 25% of input. If you want a shape-specific answer instead of a hedge, the classification and RAG cases are worked through in [the cheapest models for text classification](/en/docs/blog/cheapest-llm-for-text-classification-2026) and [best LLMs for RAG applications](/en/docs/blog/best-llm-for-rag-applications-2026).
+
+---
+
+## Where the leaderboard flips: exactly two break-even points
+
+Two models with price pairs (p_in A, p_out A) and (p_in B, p_out B) cross at:
+
+```
+r* = (p_in B − p_in A) / (p_out A − p_out B)
+```
+
+Apply it to the three cheapest models and the whole cheap tier collapses into three zones:
+
+| Zone | Winner | Evidence at the boundary |
+|---|---|---|
+| r < 0.1117 | claude-haiku-5-5 | At r=0.10, haiku $0.180 vs doubao $0.187 |
+| 0.1117 ≤ r < 4.0833 | doubao-seed-2-0-mini-260428 | At r=0.25, doubao $0.327 vs haiku $0.405 |
+| r ≥ 4.0833 | hy4-flash | At r=5.0, hy4 $4.740 vs doubao $4.773 |
+
+The first crossover is at **r\* = 0.1117**: haiku's $0.01 input price against doubao's $0.031 is a 3.1x advantage, and doubao's $0.312 output against haiku's $0.50 is a 1.6x advantage. The input advantage is worth more until output reaches 11.17% of input tokens. The second is at **r\* = 4.0833**: doubao's input is 2.58x cheaper than hy4's, but hy4's output is 1.04x cheaper, so hy4 only overtakes once output is more than four times input.
+
+That second crossover is remarkably far out. It means **`hy4-flash` is cheaper than the platform's cheapest model only for translation and other expansions** — the workloads where the answer is longer than the question. For everything else, doubao-seed-2-0-mini wins on price and the decision has to be made on quality.
+
+There is also a third crossover worth knowing because it inverts the intuition about "flash" models: **`gemini-3.8-flash` beats `gemini-3.5-flash` only below r = 0.3132.** Gemini 3.5 Flash prices input and output identically at $1.2115 (a 1.00x multiple, the only flat-rate entry in this comparison), so the moment output passes 31% of input, the nominally newer model becomes the more expensive one.
+
+Not every pair crosses, and the dominated pairs matter as much as the crossovers:
+
+- `doubao-seed-2-0-mini-260428` is cheaper than `qwen3.8-flash` at **every** ratio — $0.031/$0.312 against $0.120/$0.500. No crossover exists; qwen3.8-flash has to be bought for output quality or not at all.
+- `claude-haiku-5-5` is cheaper than `qwen3.8-flash` at **every** ratio — $0.01/$0.50 against $0.12/$0.50. Same output price, one-twelfth the input price.
+- `gemini-4-argon` **dominates** `gpt-6.2-sol` on both axes — $1.64/$8.20 against $1.80/$9.20 — so the sol model has no price argument against argon at any ratio. Its real head-to-head is `claude-sonnet-5-5` ($1.86/$9.30), where sol wins input by 3% and output by 1%: another dominance, in sol's favour.
+- `gpt-6.2-astra` dominates `gpt-6.3-astra` on price at every ratio ($7.30/$36.00 against $7.32/$36.62). The newer model costs 0.3% more, so choosing it is a capability bet with no price argument behind it.
+
+> **Key insight**: A price comparison that does not name a ratio is only valid for the dominated pairs. For any pair that crosses, the honest answer is a threshold, not a winner — and the threshold is computable from four published numbers.
+
+---
+
+## Real workloads live between r = 0.0016 and r = 1.23
+
+Theoretical ratios are cheap. Here is what eight production shapes actually look like, using the token counts modelled in TokenPAPA's own workload analyses — followed by which model wins each one and what 1,000 requests cost:
+
+| Workload shape | Input | Output | r | Cheapest model | Cost / 1,000 |
+|---|---:|---:|---:|---|---:|
+| Long-context Q&A (500K doc) | 500,000 | 800 | 0.0016 | claude-haiku-5-5 | $5.400 |
+| Support ticket resolution | 33,600 | 900 | 0.0268 | claude-haiku-5-5 | $0.786 |
+| Inline code completion | 1,800 | 45 | 0.0250 | claude-haiku-5-5 | $0.041 |
+| Classification / JSON label | 370 | 12 | 0.0324 | claude-haiku-5-5 | $0.010 |
+| RAG answer with citations | 8,000 | 500 | 0.0625 | claude-haiku-5-5 | $0.330 |
+| Meeting summary (1h audio) | 13,600 | 1,200 | 0.0882 | claude-haiku-5-5 | $0.736 |
+| Chat turn (8-turn session) | 1,080 | 210 | 0.1944 | doubao-seed-2-0-mini-260428 | $0.099 |
+| Translation (1M source words) | 1,300,000 | 1,600,000 | 1.2308 | doubao-seed-2-0-mini-260428 | $539.500 |
+
+**Six of the eight shapes sit below 0.1117 and are won by `claude-haiku-5-5`.** The two that escape — an eight-turn chat at 0.194 and translation at 1.23 — go to doubao-seed-2-0-mini. Not one real shape reaches the 4.08 threshold where hy4-flash takes over, which means the model that wins the extreme-output column of the lookup table almost never wins in practice.
+
+This is the practical takeaway that a single averaged "cost per request" number destroys: **the cheapest model for your application is determined by your shape, and most applications do not have the shape they assume they have.** Teams routinely assume chat is output-heavy because the answer is the visible part. Measured, a turn in an eight-turn session reads 1,080 tokens of history and writes 210 — r = 0.194, still input-dominated by a factor of five.
+
+The spread inside a single shape is equally brutal. At the classification shape the most expensive model in the table costs **425x** the cheapest. At long-context Q&A it is **896x** — $5.40 against $4,838.24 for 1,000 documents. Any volume you can route to a cheap tier is money that does not need to be spent; the tradeoff is entirely about whether the cheap tier's output is good enough, which is a measurement, not an argument.
+
+---
+
+## The 50x output multiple that still wins (and why completion ratio alone misleads you)
+
+The most common heuristic for picking a cheap model is "low completion ratio" — prefer the model whose output price is closest to its input price. Here are the multiples for the same 20 models:
+
+| Model | Output multiple | Model | Output multiple |
+|---|---:|---|---:|
+| gemini-3.5-flash | 1.00x | qwen3.7-plus | 4.15x |
+| mimo-v2.6-flash | 2.00x | qwen3.8-flash | 4.17x |
+| qwen3.7-max | 2.68x | gpt-6.2-astra | 4.93x |
+| glm-5.3-flash | 3.50x | claude-fable-5-1 | 4.98x |
+| hy4-flash | 3.75x | gemini-3.8-flash | 5.00x |
+| minimax-m3.1-flash | 3.94x | gemini-4-argon | 5.00x |
+| deepseek-v4-flash | 4.00x | claude-sonnet-5-5 | 5.00x |
+| doubao-seed-2-0-mini-260428 | 10.06x | claude-opus-5-5 | 5.00x |
+| — | — | gpt-6.2-sol | 5.11x |
+| — | — | gpt-5.6-sol | 8.00x |
+| — | — | **claude-haiku-5-5** | **50.00x** |
+
+`claude-haiku-5-5` has by far the worst completion ratio of any model here — 50x — and it is still the cheapest option for six of eight real workloads. The multiple compares two prices and says nothing about the absolute size of either: a 50x multiple on a $0.01 input price is a $0.50 output price, which merely **ties** `qwen3.8-flash` ($0.50, on 12x the input price) and is 1.6x *more* expensive than doubao's $0.312 output. Haiku's output price is entirely ordinary. What is extraordinary is the input floor, and the floor is what wins every input-dominated shape.
+
+The honest version of the 50x objection is this: at r = 0.05, output tokens are only 5% of input tokens, yet because each one costs 50x more, **output still makes up 71% of haiku's bill** ($0.075 of $0.105 per 1,000 calls). The multiple therefore is not a rounding error you can wave away — it is the majority of what you pay. Haiku wins anyway, because 71% of a very small number is still smaller than anyone else's total until r passes 0.1117, at which point doubao-seed-2-0-mini takes over and never gives the lead back.
+
+The heuristic fails in the other direction too. `gemini-3.5-flash` is the only model priced 1:1, which sounds ideal for output-heavy work, and it is indeed competitive above r = 0.31 against its own sibling — but against the cheap tier it never wins, because its input price is 121x haiku's. A flat multiple on an expensive base is still expensive.
+
+Use the ratio only as a tiebreaker among models whose input prices are within roughly 2x of each other. Across a 960x input-price range ($0.01 to $9.60), the multiple is noise.
+
+> **Key insight**: Sort by input price first, not by completion ratio. Input price sets your floor; the ratio only decides how fast the bill climbs once output volume grows. A model with a bad multiple and a great floor beats a model with a great multiple and a bad floor across the entire input-dominated region — which is most of production.
+
+---
+
+## Caching does not reorder the expensive tier — it promotes a fourth winner
+
+Prompt caching is quoted as the answer to per-request cost, so it is worth being precise about what it changes. At a 75% prefix hit rate, the reference shape (3,000 in / 700 out) prices as follows:
+
+| Model | Cold / 1,000 | Warm at 75% hit | Saving | Cache discount |
+|---|---:|---:|---:|---:|
+| claude-haiku-5-5 | $0.380 | $0.380 | 0.00% | 0.00% |
+| doubao-seed-2-0-mini-260428 | $0.311 | no published cache price | — | — |
+| hy4-flash | $0.450 | **$0.277** | 38.50% | 96.25% |
+| mimo-v2.6-flash | $0.687 | $0.343 | 50.13% | 98.08% |
+| qwen3.8-flash | $0.710 | $0.474 | 33.27% | 87.50% |
+| glm-5.3-flash | $0.654 | $0.474 | 27.52% | 66.67% |
+| gemini-3.5-flash | $4.483 | $2.029 | 54.73% | 90.00% |
+| gemini-3.8-flash | $4.030 | $2.775 | 31.15% | 90.00% |
+| gpt-6.2-astra | $47.100 | $31.485 | 33.15% | 95.07% |
+| claude-fable-5-1 | $62.260 | $41.200 | 33.83% | 97.50% |
+
+Three findings, in order of how much they should change your architecture:
+
+**`claude-haiku-5-5` publishes a 0% cache discount.** Its cache read price equals its input price ($0.01), so caching saves exactly nothing. The model that wins six of eight cold shapes is the only model in the cheap tier that cannot be made cheaper. If your workload is input-heavy and highly repetitive, that is a real reason to consider a slightly more expensive model with a deep cache discount instead.
+
+**`hy4-flash` becomes the cheapest option in four of eight shapes once caching is in play** — RAG answers ($0.328 against haiku's $0.330), meeting summaries ($0.663 against $0.736), chat turns ($0.087 against doubao's $0.099), and translation ($508.93 against doubao's $539.50). Its 96.25% cache discount converts a mediocre input price into the lowest effective input price available. The margin on RAG is thin — $0.002 per 1,000 — but on meetings it is 10%.
+
+**Caching never touches the 200x gap.** At 75% hit the spread between the cheapest and most expensive model at this shape is $0.277 to $41.200, still 149x. Caching is a multiplier on your own baseline, not an escape route from a model tier that is wrong for your workload. A 33% discount on $62.26 is still $41.20 per 1,000 calls.
+
+`doubao-seed-2-0-mini-260428` deserves a note here because its absence from the cache column is easy to misread: it has no published cache price on TokenPAPA, so the cold price is the only price you can budget against. Model it as uncacheable until that changes.
+
+---
+
+## How to compute your own per-1,000-request bill
+
+Three steps, and the third is the one everyone skips.
+
+**Step 1 — get your real token split.** Most teams know their request count and nothing else. Log `usage.prompt_tokens` and `usage.completion_tokens` for a representative week. Do this on production shapes, not on the two prompts in your test suite.
+
+**Step 2 — compute r and pick the zone.** r below 0.1117 points at `claude-haiku-5-5`; 0.1117 to 4.0833 at `doubao-seed-2-0-mini-260428`; above that at `hy4-flash`. If your r lands within 20% of a threshold, price both sides — the crossover is computed from published numbers, so there is no reason to guess.
+
+**Step 3 — multiply out at real monthly volume, then check quality at that tier.** The failure mode is optimising price for a cheap model whose output you have not accepted yet. Run your evaluation set against the cheap tier before you commit; the cost of a wrong routing decision is measured in retries and human review time, not in tokens.
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="https://tokenpapa.ai/v1", api_key="sk-your-key")
+
+# $ per 1M tokens: (input, output) — verified 2026-12-29
+PRICES = {
+    "claude-haiku-5-5":            (0.0100, 0.5000),
+    "doubao-seed-2-0-mini-260428": (0.0310, 0.3120),
+    "hy4-flash":                   (0.0800, 0.3000),
+    "qwen3.8-flash":               (0.1200, 0.5000),
+    "gpt-6.2-sol":                 (1.8000, 9.2000),
+}
+
+def cost_per_1000(model, prompt_tokens, completion_tokens):
+    p_in, p_out = PRICES[model]
+    per_call = (prompt_tokens * p_in + completion_tokens * p_out) / 1_000_000
+    return per_call * 1000
+
+resp = client.chat.completions.create(
+    model="doubao-seed-2-0-mini-260428",
+    messages=[{"role": "user", "content": "Resolve this support ticket."}],
+    max_tokens=700,
+)
+u = resp.usage
+r = u.completion_tokens / u.prompt_tokens
+print(f"in={u.prompt_tokens} out={u.completion_tokens} r={r:.4f}")
+for m in PRICES:
+    print(f"{m:30s} ${cost_per_1000(m, u.prompt_tokens, u.completion_tokens):8.3f}")
+```
+
+Two measurement traps that will silently inflate your r:
+
+**Thinking tokens are billed as output.** On reasoning models the visible answer may be 200 tokens while the completion count reports 2,000+ because the model's internal reasoning is counted in the same field and charged at the output rate. If you compute r from `len(answer)` instead of `usage.completion_tokens`, you will underestimate every reasoning model's real cost by an order of magnitude. Always use the usage block.
+
+**Thinking tokens are also inside `max_tokens`.** A reasoning model given `max_tokens: 200` can spend the entire budget thinking and return an empty `content` string with `finish_reason: "stop"` and no error — the tokens are billed and nothing is returned. Budget `max_tokens` for reasoning plus answer, not for the answer alone. The tiered cost of that behaviour is worked through in [does reasoning effort cost more](/en/docs/blog/reasoning-effort-cost-tradeoff-2026).
+
+---
+
+## FAQ
+
+### How much do 1,000 LLM API requests cost?
+
+For a request that reads 3,000 tokens and writes 700, **$0.311 to $62.26** across the 20 models priced here — a 200x spread on identical volume. The cheapest is `doubao-seed-2-0-mini-260428`; the most expensive is `claude-fable-5-1`. Change the output length and both the numbers and the ordering change, which is why the short answer has to come with its shape attached.
+
+### Which LLM API is cheapest per 1,000 requests?
+
+**Three models, three zones, decided by r = output ÷ input.** Below 0.1117 `claude-haiku-5-5` ($0.01/$0.50). Between 0.1117 and 4.0833 `doubao-seed-2-0-mini-260428` ($0.031/$0.312). Above 4.0833 `hy4-flash` ($0.08/$0.30). No model is cheapest in the abstract, and for six of eight real workloads the winner is haiku.
+
+### Why is `claude-haiku-5-5` cheapest when its output costs 50x its input?
+
+Because **71% of its bill is still cheaper than anyone else's total.** At r = 0.05 output tokens are 5% of input tokens, but at 50x the per-token rate they supply $0.075 of a $0.105 total per 1,000 calls. That is already the majority of what you pay — and it is still less than the $0.140 that `doubao-seed-2-0-mini-260428` charges for the same 1,000 calls, because haiku's $0.01 input floor is the lowest published input price of any token-priced model on the platform. The 50x multiple only stops being worth it once output passes 11.17% of input.
+
+### What output/input ratio do real applications have?
+
+Between **0.0016 and 1.23** across eight modelled shapes. Long-context Q&A on a 500K-token document runs at 0.0016; support tickets 0.027; code completion 0.025; classification 0.032; RAG 0.0625; meeting summaries 0.088; eight-turn chat 0.194; translation 1.23. Seven of eight sit below 0.2 — output is almost always the small half.
+
+### Does prompt caching change which model is cheapest?
+
+It changes the winner in **half the shapes but never in the expensive tier.** At a 75% prefix hit, `hy4-flash` (96.25% cache discount) becomes cheapest for RAG, meeting summaries, chat and translation. `claude-haiku-5-5` publishes a 0% cache discount and gains nothing. The cheapest-to-most-expensive gap at the reference shape narrows from 200x to 149x.
+
+### Can I call all of these models with one API key?
+
+**Yes.** Every model ID in this article is a live catalogue entry on TokenPAPA, served behind one OpenAI-compatible key at `https://tokenpapa.ai/v1`. Switching models is a single string change — no new SDK, no new account, no separate billing relationship, which is what makes A/B price testing practical. Current per-model rates are on the [pricing page](https://tokenpapa.ai/pricing), and the source data for every table above is the public endpoint `https://tokenpapa.ai/api/pricing`.
+
+---
+
+## Get started
+
+The arithmetic in this article is static; your workload is not, and the first useful step is finding out which of the three zones you are in. Create a key, log a week of `usage.prompt_tokens` and `usage.completion_tokens` from production traffic, then price the top three candidates for your actual r rather than for a guess.
+
+- **[Create a free account](https://tokenpapa.ai/register)** and get a key from the [API keys page](https://tokenpapa.ai/keys)
+- **[Check current prices](https://tokenpapa.ai/pricing)** for all 83 token-priced models
+- **[Sign in](https://tokenpapa.ai/sign-in)** if you already have an account, or open the [dashboard](https://tokenpapa.ai/dashboard/overview) to see usage by model
+- Base URL for every example above: `https://tokenpapa.ai/v1`
+
+Related cost analyses on this site: [cost per developer for code completion](/en/docs/blog/llm-code-completion-cost-per-developer-2026), [cost per active user](/en/docs/blog/llm-api-cost-per-active-user), and [Gemini 3.8 Flash vs Qwen3.8 Flash](/en/docs/blog/gemini-3-8-flash-vs-qwen3-8-flash-2026) for a worked pairwise crossover.
+
+---
+*Prices verified 2026-12-29 against `https://tokenpapa.ai/api/pricing` and the rendered per-model pricing pages. Workload token counts are modelled production shapes from TokenPAPA's published analyses, not telemetry from any customer application. No claim is made about output quality, benchmark scores, context windows or parameter counts. Last updated 2026-12-29.*
