@@ -1,0 +1,230 @@
+---
+title: "Per-Token vs Per-Request: How AI APIs Actually Bill You"
+description: "86 of 93 models bill per token, 7 bill per request. One image costs $0.002 or $0.10, and 10 models read as free if you trust the pricing API. Full tables."
+date: 2026-12-31
+authors: [tokenpapa]
+category: "Pricing Analysis"
+keywords: ["llm api billing models", "per token vs per request pricing", "how is ai api billed", "llm api pricing units", "per image api pricing", "ai api cost estimator", "completion ratio output multiplier", "cached input pricing", "tokenpapa pricing units", "llm api billing explained 2026"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-31 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;Per-Token vs Per-Request: How AI APIs Actually Bill You&quot;,&quot;description&quot;:&quot;On one gateway, 86 of 93 models bill per token and 7 bill per request. The same image task costs 0.002 dollars or 0.10 dollars depending on which unit the model uses, and a naive estimator reports 10 models as free. Includes the break-even equations.&quot;,&quot;datePublished&quot;:&quot;2026-12-31&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/en/docs/blog/llm-api-billing-models-compared&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;What is the difference between per-token and per-request billing?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Per-token billing multiplies a published rate per million tokens by the tokens your request actually consumes, so the bill scales with prompt length and output length. Per-request billing charges a fixed amount for each successful call regardless of size. On TokenPAPA 86 of 93 catalogue entries are per-token and 7 are per-request, and the rendered pricing page separates them into two different table shapes.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;How much does one AI generated image cost?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Between 0.002 and 0.10 dollars on the seven per-request image models, a 50x spread. hy-image-lite is 0.002 dollars per image, qwen-image-3.0 is 0.03, doubao-seedream-5-0-260128 is 0.034, doubao-seedream-5-0-pro-260628 is 0.046, qwen-image-2.0 is 0.05, and qwen-image-2.0-pro and hy-image-v3.0 are 0.10 each. The six image models billed per token cannot be priced per image without knowing the token count of one image.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;Why do some models show a zero price in the pricing API?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;Because the derived per-token price formula only applies to per-token models. Ten of 93 entries carry a model ratio of zero: the 7 per-request image models, whose real price is in a separate model_price field, and 3 TTS models whose billing unit is not exposed in this payload. A client that multiplies model ratio by 2 and stops will report all ten as costing nothing.&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;At what output size is per-token billing more expensive than per-request?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;It depends on the model output rate. At gpt-image-2 output of 32.30 dollars per million tokens, 0.05 dollars buys 1548 output tokens, so any image that consumes more than 1548 output tokens costs more per token than a 0.05 dollar per-request image. At gemini-3-pro-image-preview output of 2.42 dollars per million the same 0.05 dollars buys 20661 tokens, so the per-token route wins until an image exceeds twenty thousand output tokens.&quot;}}]}" />
+
+# Per-Token vs Per-Request: How AI APIs Actually Bill You
+
+**One gateway, 93 models, two different units of sale. 86 of them charge by tokens consumed, 7 charge a flat fee per call — and the flat fee ranges from $0.002 to $0.10 per image, a 50× spread inside a single billing unit.**
+
+That split is the first thing to establish before any cost estimate, because it decides whether your bill is a *function of your traffic* or a *function of your content*. Per-token means the same endpoint costs different amounts for a 200-token prompt and a 40,000-token prompt. Per-request means a million-token monster and a one-line prompt cost the same. Get the unit wrong and your estimate is not 10% off — it is off by three orders of magnitude, or it is simply zero.
+
+This page treats billing as a taxonomy rather than a price list. It shows how to tell the two units apart from the API payload and from the public pricing page, what each one does to a budget, where the third and fourth billing axes hide inside "per-token", and how to write a cost estimator that does not silently report ten models as free.
+
+> **Verified 2026-12-31** against TokenPAPA's public pricing endpoint (`https://tokenpapa.ai/api/pricing`, 93 catalogue entries) and the rendered price tables at `https://tokenpapa.ai/pricing`. Every per-request price and every derived per-1M rate in this article was read from those two sources, and the per-request figures agree between the JSON and the page for all 7 models. **What this article does not claim:** it does not measure answer quality, benchmark scores, context windows, or parameter counts, and it does not claim to know how many tokens a given image generation consumes. That last number is the one variable you must supply yourself, and the break-even tables below are built so that you can.
+
+---
+
+## How many billing units does one API actually have?
+
+Two, at least on this catalogue. The pricing endpoint tags every entry with a `quota_type` field: `0` means the model is priced by tokens, `1` means it is priced by call. The distribution is unambiguous.
+
+| Billing unit | `quota_type` | Entries | Where the price lives |
+|---|:--:|:--:|---|
+| Per token | 0 | **86** | `model_ratio` × 2 = input $/1M |
+| Per request | 1 | **7** | `model_price` = $ per call |
+| **Total** | | **93** | |
+
+Two properties of that table matter more than the counts.
+
+First, **the two units do not overlap and they do not share a price field.** A per-token entry carries `model_price = 0`; a per-request entry carries `model_ratio = 0`. Each field is a sentinel for "not this kind of model", not a real price. If you read `model_ratio` on a per-request image model you will get zero, and zero is not a price.
+
+Second, **the per-token group is itself not uniform.** Of the 86 token-priced entries, 83 have a positive `model_ratio` and can be converted to a per-million-token rate. The remaining 3 have `model_ratio = 0` and render as `$0 / $0` on the pricing page. They are three TTS variants — `mimo-v2.5-tts`, `mimo-v2.5-tts-voiceclone`, `mimo-v2.5-tts-voicedesign` — and their actual unit of sale is not exposed in this payload. We are flagging that as an unknown rather than guessing it.
+
+So 93 entries, 83 of which are cleanly priceable from the token formula, 7 priceable per call, and 3 that are not priceable from this endpoint at all. Ten entries compute to zero if you trust the arithmetic blindly.
+
+## How do you tell which unit a model bills in?
+
+Read the rendered pricing page, not the API. Per-token models are drawn in a three-column table headed *Input / 1M tokens*, *Output / 1M tokens*, *Cached input / 1M tokens*. Per-request models are drawn under a literal section heading **"Priced per request"** with a single *Per request* column. Two table shapes, two units — the page itself is the disambiguator, and it is the only surface where the difference is visible without arithmetic.
+
+Here is the complete per-request group as it renders today:
+
+| Model | Vendor | Price per request | Cost per 1,000 images |
+|---|---|---:|---:|
+| hy-image-lite | hy | **$0.002** | $2.00 |
+| qwen-image-3.0 | Alibaba | $0.030 | $30.00 |
+| doubao-seedream-5-0-260128 | ByteDance | $0.034 | $34.00 |
+| doubao-seedream-5-0-pro-260628 | ByteDance | $0.046 | $46.00 |
+| qwen-image-2.0 | Alibaba | $0.050 | $50.00 |
+| qwen-image-2.0-pro | Alibaba | $0.100 | $100.00 |
+| hy-image-v3.0 | hy | $0.100 | $100.00 |
+
+> **Key insight**: all seven per-request models are image generators, and the flat fee spans $0.002 to $0.10 — exactly a 50× gap between the cheapest and the most expensive call. For a 10,000-image batch that is the difference between a $20 line item and a $1,000 line item, decided entirely by a model ID.
+
+The JSON agrees with the page on all seven entries: `model_price` is 0.002, 0.03, 0.034, 0.046, 0.05, 0.1, and 0.1 respectively. That agreement is worth checking explicitly, because it is the one place where the two surfaces can be reconciled without any derivation.
+
+## Why do the same image models also carry per-1M prices?
+
+Because six *other* image-capable models on the same gateway are billed the other way — per token. This is the part most comparisons miss: "image generation" is a task, not a billing unit. The same task appears on both sides of the split.
+
+| Model | Input $/1M | Output $/1M | Output multiplier | Cached input shown |
+|---|---:|---:|:--:|:--:|
+| gpt-image-2 | $5.3846 | $32.3000 | 6.00× | no |
+| gpt-image-2.5-flare | $4.6500 | $28.0000 | 6.02× | no |
+| gpt-image-2.5-sunburst | $4.6500 | $28.0000 | 6.02× | no |
+| gemini-3-pro-image-preview | $0.4000 | $2.4200 | 6.05× | no |
+| gemini-3.1-flash-image-preview | $0.4000 | $2.4200 | 6.05× | **$0.4000** |
+| gemini-nano-banana-2.1 | $0.4200 | $2.4600 | 5.86× | no |
+
+Two structural facts jump out of that table.
+
+**The output multiplier is pinned near 6×.** All six land between 5.86× and 6.05×, while the catalogue-wide range for that field is 1.00× to 50.00×. Whatever else differs between OpenAI's and Google's image pricing, both vendors price the output side at roughly six times the input side. For a model comparison, use `gemini-3-pro-image-preview` at $2.42 per million output tokens against `gpt-image-2` at $32.30 — a **13.35× output-side gap** on what a user would call "the same job".
+
+**Five of six publish no cached-input rate.** The pricing page renders a dash in that column, and the API returns `null` for `cache_ratio`. Caching is not offered on those models, so any prompt-caching strategy you built for chat does not transfer to image generation.
+
+## At what output size does per-token beat per-request?
+
+This is the only question that actually decides the unit, and it is a one-line equation. Per-token cost per image equals the output rate times the number of output tokens an image consumes:
+
+```
+cost_per_image = output_rate_per_token × tokens_per_image
+break_even_tokens = per_request_price / output_rate_per_token
+```
+
+We do not publish a verified token count per generated image, so here is the inverse instead: at each per-token image model's output rate, **how many output tokens would $0.05 buy?** Any image that consumes fewer than that number is cheaper on the per-token model. Any image that consumes more is cheaper at the $0.05 per-request price.
+
+| Per-token model | Output $/1M | $0.05 buys | $0.002 buys | $0.10 buys |
+|---|---:|---:|---:|---:|
+| gemini-3-pro-image-preview | $2.42 | **20,661 tokens** | 826 tokens | 41,322 tokens |
+| gemini-3.1-flash-image-preview | $2.42 | 20,661 tokens | 826 tokens | 41,322 tokens |
+| gemini-nano-banana-2.1 | $2.46 | 20,325 tokens | 813 tokens | 40,650 tokens |
+| gpt-image-2.5-flare | $28.00 | 1,786 tokens | 71 tokens | 3,571 tokens |
+| gpt-image-2.5-sunburst | $28.00 | 1,786 tokens | 71 tokens | 3,571 tokens |
+| gpt-image-2 | $32.30 | **1,548 tokens** | 62 tokens | 3,096 tokens |
+
+> **Key insight**: at `gemini-3-pro-image-preview`'s $2.42 output rate, a $0.05 per-request image has to consume more than **20,661 output tokens** before the per-token route becomes the expensive one. At `gpt-image-2`'s $32.30 rate the same conclusion arrives after only **1,548 tokens**. The per-request model's flat fee is a hedge whose value depends entirely on how output-heavy the underlying generation is — and that number is published by neither vendor in this payload.
+
+The practical version of the table: **per-request pricing caps your downside.** You cannot be surprised by a bill for a per-request image, because the size of the image does not enter the price. Per-token pricing on an image model transfers the entire risk of a large output to you. If you are generating at a fixed resolution with a fixed model and you cannot measure tokens per image, flat pricing is the only figure you can put in a spreadsheet without lying to yourself.
+
+## Why does your cost estimator report 10 models as free?
+
+Because the obvious implementation of the token formula is wrong for ten entries, and it fails silently in the direction that looks like good news. Ten of 93 entries have `model_ratio = 0`, so `model_ratio × 2` yields `$0.00 / $0.00` and a dashboard that shows them as free.
+
+```python
+import json, urllib.request
+
+payload = json.load(urllib.request.urlopen("https://tokenpapa.ai/api/pricing"))
+
+def classify(m):
+    ratio = m.get("model_ratio") or 0
+    if ratio > 0:
+        inp = ratio * 2
+        out = inp * (m.get("completion_ratio") or 0)
+        return {"unit": "token", "input_per_1m": round(inp, 6),
+                "output_per_1m": round(out, 6),
+                "cached_per_1m": round(inp * (m.get("cache_ratio") or 0), 6)}
+    if m.get("model_price"):
+        return {"unit": "request", "price_per_call": m["model_price"]}
+    return {"unit": "unknown", "price_per_call": None}
+
+buckets = {"token": [], "request": [], "unknown": []}
+for m in payload["data"]:
+    buckets[classify(m)["unit"]].append(m["model_name"])
+
+for k, v in buckets.items():
+    print(f"{k:8s} {len(v):3d}")
+print("unknown:", buckets["unknown"])
+```
+
+Run it against the live endpoint and the output is `token 83`, `request 7`, `unknown 3`. The three unknowns are the TTS variants. **The lesson generalises past this gateway: a pricing schema with two mutually exclusive price fields requires three branches, not two.** "Zero in the field I happened to read" and "zero cost" are different statements, and conflating them is how a cost model loses an entire product line.
+
+A second estimator bug hides one level down. `cached_per_1m` computed as `input × cache_ratio` is only meaningful when a cache rate exists. Twenty of the 86 token-priced entries return `null` for `cache_ratio` — no cached rate is offered. If your code coerces `null` to `0` and then multiplies, you will report a **free** cached-input rate for twenty models that do not offer caching at all. Coerce to `None` and leave the column blank, or you will build a caching strategy on a discount that does not exist.
+
+## One model, three rates: where does the 50× output multiplier come from?
+
+"Per token" is not one price. Every token-priced model publishes an input rate, an output rate, and usually a cached-input rate. The ratio between the first two is the single largest source of estimation error in the whole catalogue, and it varies by a factor of fifty.
+
+| Model | Input $/1M | Output $/1M | Output multiplier |
+|---|---:|---:|:--:|
+| gemini-3.5-flash | $1.2115 | $1.2115 | **1.00×** |
+| doubao-seedance-2-0-260128 | $4.3700 | $7.1800 | 1.64× |
+| hy4-flash | $0.0800 | $0.3000 | 3.75× |
+| deepseek-v4-flash | $0.3000 | $1.2000 | 4.00× |
+| qwen3.8-flash | $0.1200 | $0.5000 | 4.17× |
+| claude-sonnet-5-5 | $1.8600 | $9.3000 | 5.00× |
+| gemini-3-pro-image-preview | $0.4000 | $2.4200 | 6.05× |
+| gpt-5.6-sol | $4.6400 | $37.1200 | 8.00× |
+| doubao-seed-2-0-mini-260428 | $0.0310 | $0.3120 | 10.06× |
+| claude-haiku-5-5 | $0.0100 | $0.5000 | **50.00×** |
+
+Read the two ends of that table together and the trap becomes obvious. `claude-haiku-5-5` has the **lowest input price in the entire catalogue** at $0.01 per million and also the **worst output multiplier** at 50×. Those two facts point in opposite directions for different workloads. For a classification job that reads 370 tokens and writes 12, haiku is unbeatable, because input dominates and its input is cheapest. For a generation job that writes 4,000 tokens per call, haiku's output side is 50× its input side and the advantage evaporates.
+
+> **Key insight**: a model can hold the cheapest input price on the platform and the most expensive output multiplier at the same time. Ranking models on the input column alone is valid only for workloads where output tokens are a rounding error — which describes RAG, classification, and long-document question answering, and does not describe translation, image generation, or code writing.
+
+Conversely `gemini-3.5-flash` is the only model in the catalogue with a genuine 1.00× multiplier: $1.2115 on both sides. It is not the cheapest model, but it is the only one whose bill is *indifferent* to whether your workload is input-heavy or output-heavy. That property is worth naming separately from price, because it is what you want when you do not yet know what your traffic will look like — see the workload-shape analysis in [what 1,000 requests actually cost](/en/docs/blog/llm-api-cost-per-1000-requests-2026) for how the ranking flips as that ratio moves.
+
+## Which models give you no caching discount at all?
+
+Three, and one of them is a model people reach for precisely because it looks cheap. `cache_ratio` multiplies the input rate to produce the cached-input rate, so a value of `1.0` means cached input is billed at **the same price as fresh input** — caching exists in the schema and saves nothing.
+
+| Model | Input $/1M | Cached input $/1M | Effective discount |
+|---|---:|---:|:--:|
+| claude-haiku-5-5 | $0.0100 | $0.0100 | **0%** |
+| gemini-3.1-pro-preview | $3.2300 | $3.2300 | **0%** |
+| gemini-3.1-flash-image-preview | $0.4000 | $0.4000 | **0%** |
+
+Compare with the models that do discount, and the size of the missed saving becomes concrete: `claude-fable-5` renders a cached rate of $0.9563 against a $9.5625 input rate — a **90% discount** — and `hy4-flash` drops from $0.08 to $0.003, a **96.25% discount**. A 75%-prefix-hit workload on a discounting model saves roughly 70% of its input bill; the same architecture applied to haiku saves exactly nothing, because there is nothing to save.
+
+That is not an argument against haiku. At $0.01 per million input tokens it is already cheaper than most models' *cached* rate — a 90% discount on $0.08 per million still lands at $0.008, which is close to haiku's undiscounted $0.01. The point is architectural: **an optimization that works on one model can be a no-op on another, and the pricing data tells you which is which before you build it.** We covered the mechanics of cache-hit accounting in [DeepSeek cache-hit optimization](/en/docs/blog/deepseek-cache-hit-optimization).
+
+## So which unit should you budget in?
+
+Budget in the unit the model actually bills in, and never convert across units without an explicit measured constant.
+
+- **Batch image or video generation at fixed settings** → per-request. The price is knowable in advance, it does not move with output size, and the seven per-request models span $0.002 to $0.10, so choosing correctly is worth 50×.
+- **Anything with variable-length output on a per-token model** → per-token, but with a hard `max_tokens` cap, because the output column is where the 50× multiplier lives.
+- **Long-context reads with small answers** → per-token, and check `cache_ratio` first. Input dominates these workloads entirely.
+- **Mixed traffic** → one key, several models, route per request. The billing unit travels with the model ID, so a single OpenAI-compatible client can serve a per-request image model and a per-token chat model without any change to your integration beyond the `model` string.
+
+The reusable rule is that **billing unit is a property of the model, not of the task.** "Generate an image" describes six per-token models and seven per-request models on the same gateway. Only one of those groups gives you a number you can multiply by a count.
+
+---
+
+## FAQ
+
+### Is per-request always cheaper than per-token for images?
+
+No, and the break-even depends on a number neither vendor publishes. At `gpt-image-2`'s $32.30 per million output tokens, $0.05 buys only 1,548 output tokens, so any image consuming more than that is cheaper at a $0.05 flat rate. At `gemini-3-pro-image-preview`'s $2.42 rate the threshold is 20,661 tokens. Measure tokens per image on your own workload before converting between units.
+
+### Why do ten models show a price of zero?
+
+Ten of 93 entries carry `model_ratio = 0`: the seven per-request image models, whose price is in `model_price`, and three `mimo-v2.5-tts` variants whose billing unit is not exposed in the pricing payload. A per-token formula returns $0.00 for all ten. Read `quota_type` to branch correctly, and treat the three TTS entries as unknown rather than free.
+
+### Does a 50× output multiplier make a model expensive?
+
+Only if your workload writes a lot of output. `claude-haiku-5-5` pairs a 50× multiplier with the cheapest input price in the catalogue at $0.01 per million, so it wins input-dominated work like classification and RAG. The multiplier becomes decisive when output tokens compete with input tokens for share of the bill — translation, code generation, image generation.
+
+### Can I use one API key across both billing units?
+
+Yes. Every model in this analysis is served behind one OpenAI-compatible key at the base URL `https://tokenpapa.ai/v1`, and switching between a per-request image model and a per-token chat model is a change to the `model` string only. Billing follows the model, so a single ledger covers both units.
+
+---
+
+## Get Started
+
+Read the live prices yourself before you commit to a unit — the per-request section and the three-column token tables are both on one page:
+
+- Start at [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing), where per-request models sit under their own heading
+- Create an account at [tokenpapa.ai/register](https://tokenpapa.ai/register) — one key covers all 93 entries
+- Generate the key at [tokenpapa.ai/keys](https://tokenpapa.ai/keys)
+- Point your client at `https://tokenpapa.ai/v1` and keep the same SDK
+- Track spend in the console at [tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview)
+
+Foundational reading on the other billing axes: [what 1,000 requests actually cost](/en/docs/blog/llm-api-cost-per-1000-requests-2026), [cost per developer for code completion](/en/docs/blog/llm-code-completion-cost-per-developer-2026), [batch and backfill economics](/en/docs/blog/batch-llm-processing-cost-2026), and the [GPT Image 2.5 flare versus sunburst guide](/en/docs/blog/gpt-image-2-5-flare-sunburst-guide) for the image models billed per token.
+
+---
+
+*Prices read from `https://tokenpapa.ai/api/pricing` and `https://tokenpapa.ai/pricing` on 2026-12-31. Rates are the lowest multiplier available to an anonymous account; your group may differ. This is a pricing-structure analysis — it makes no claim about output quality. Last updated 2026-12-31.*

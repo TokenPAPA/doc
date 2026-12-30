@@ -1,0 +1,228 @@
+---
+title: "按 token 还是按次?AI API 到底怎么收费"
+description: "同一个网关 93 个模型里,86 个按 token 计费、7 个按次计费。同一张图可能收 $0.002 也可能收 $0.10,而 10 个模型在成本脚本里会算成免费。"
+date: 2026-12-31
+authors: [tokenpapa]
+category: "价格分析"
+keywords: ["AI API 计费方式", "按 token 计费和按次计费", "LLM API 怎么收费", "API 按次收费", "按张收费的图片模型", "输出倍率", "缓存命中价格", "TokenPAPA 计费单位", "大模型 API 价格对比", "AI API 成本估算"]
+image: "/assets/og/default-og.png"
+---
+
+import { JsonLd } from '@/components/json-ld';
+
+{/* GEO-optimized — 2026-12-31 */}
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;Article&quot;,&quot;headline&quot;:&quot;按 token 还是按次?AI API 到底怎么收费&quot;,&quot;description&quot;:&quot;同一网关 93 个模型里 86 个按 token 计费、7 个按次计费。同一张图按次价格从 0.002 美元到 0.10 美元,相差 50 倍;而用简单公式估算时,10 个模型会被算成 0 元。&quot;,&quot;datePublished&quot;:&quot;2026-12-31&quot;,&quot;author&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;publisher&quot;:{&quot;@type&quot;:&quot;Organization&quot;,&quot;name&quot;:&quot;TokenPAPA&quot;},&quot;mainEntityOfPage&quot;:{&quot;@type&quot;:&quot;WebPage&quot;,&quot;@id&quot;:&quot;https://doc.tokenpapa.ai/zh/docs/blog/llm-api-billing-models-compared&quot;}}" />
+
+<JsonLd json="{&quot;@context&quot;:&quot;https://schema.org&quot;,&quot;@type&quot;:&quot;FAQPage&quot;,&quot;mainEntity&quot;:[{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;按 token 计费和按次计费有什么区别?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;按 token 计费用每百万 token 的单价乘以本次请求实际消耗的 token 数,账单随输入长度和输出长度变化。按次计费对每次成功调用收固定费用,与请求大小无关。TokenPAPA 的 93 个模型里 86 个按 token,7 个按次,定价页把两类模型画成两种不同表格。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;生成一张 AI 图片多少钱?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;在 7 个按次计费的图片模型上是 0.002 到 0.10 美元,相差 50 倍。hy-image-lite 每张 0.002 美元,qwen-image-3.0 是 0.03,doubao-seedream-5-0-260128 是 0.034,doubao-seedream-5-0-pro-260628 是 0.046,qwen-image-2.0 是 0.05,qwen-image-2.0-pro 与 hy-image-v3.0 各 0.10。另外 6 个图片模型按 token 计费,不知道单张图的 token 数就算不出每张价格。&quot;}},{&quot;@type&quot;:&quot;Question&quot;:&quot;为什么有些模型在价格接口里显示 0 元?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;因为按 token 的推导公式只适用于按 token 的模型。93 个条目里有 10 个 model_ratio 为 0:7 个按次图片模型的真实价格在 model_price 字段,另外 3 个 TTS 模型的计费单位没有在这个 payload 里暴露。只算 model_ratio 乘以 2 的脚本会把这 10 个都报成免费。&quot;}},{&quot;@type&quot;:&quot;Question&quot;,&quot;name&quot;:&quot;输出多少 token 时按 token 计费会超过按次计费?&quot;,&quot;acceptedAnswer&quot;:{&quot;@type&quot;:&quot;Answer&quot;,&quot;text&quot;:&quot;取决于该模型的输出单价。gpt-image-2 的输出是每百万 token 32.30 美元,0.05 美元只买到 1548 个输出 token,所以单张图超过 1548 个输出 token 就比 0.05 美元一张更贵。gemini-3-pro-image-preview 输出是每百万 2.42 美元,同样 0.05 美元能买 20661 个 token,要超过两万个输出 token 按 token 才变贵。&quot;}}]}" />
+
+# 按 token 还是按次?AI API 到底怎么收费
+
+**同一个网关,93 个模型,两种卖法:86 个按消耗的 token 收费,7 个按调用次数收费。而这 7 个按次计费的模型,单次价格从 $0.002 到 $0.10,同一个计费单位内部就差了 50 倍。**
+
+先搞清楚这件事,再谈成本估算才有意义。**按 token 计费,账单是你流量的函数;按次计费,账单是你内容的函数。** 前者意味着同一个接口处理 200 token 的短提示和 40000 token 的长文档要收不同的钱;后者意味着超长提示和一句话提示一个价。选错单位,误差不是 10%,而是三个数量级,或者干脆是零。
+
+本文不摆价格表,而是把计费拆成结构:两种单位怎么从接口和定价页上认出来、各自对预算意味着什么、"按 token"里面还藏着几层价格、以及为什么一个看起来没问题的成本脚本会把 10 个模型算成免费。
+
+> **数据核对于 2026-12-31**:来自 TokenPAPA 公开定价接口(`https://tokenpapa.ai/api/pricing`,93 个条目)与 `https://tokenpapa.ai/pricing` 页面渲染出的价格表。文中每个按次价格和每个换算出的每百万 token 单价都来自这两个来源,且 7 个按次模型的价格在 JSON 与页面之间完全一致。**本文不声明**:不评估模型效果、不引用跑分、不给上下文窗口或参数量,也不声称知道一张图具体消耗多少 token —— 最后这个数是需要你自己测的变量,下面的盈亏平衡表就是为它设计的。
+
+---
+
+## 一个 API 到底有几种计费单位?
+
+在这个目录里是两种。定价接口给每个条目带一个 `quota_type`: `0` 表示按 token 计价,`1` 表示按次计价。
+
+| 计费单位 | `quota_type` | 条目数 | 价格放在哪 |
+|---|:--:|:--:|---|
+| 按 token | 0 | **86** | `model_ratio` × 2 = 输入 $/1M |
+| 按次 | 1 | **7** | `model_price` = 每次价格 |
+| **合计** | | **93** | |
+
+比数字更重要的有两点。
+
+**第一,两种单位不重叠,也不共用价格字段。** 按 token 的条目 `model_price` 是 0;按次的条目 `model_ratio` 是 0。这两个零是"不是这类模型"的占位符,不是价格。你在一个按次图片模型上读 `model_ratio` 就会读到 0,而 0 不是钱。
+
+**第二,按 token 这一组内部也不齐。** 86 个条目里,83 个 `model_ratio` 大于 0、可以换算成每百万 token 单价;剩下 3 个 `model_ratio` 为 0,在定价页上渲染成 `$0 / $0` —— 是三个 TTS 变体 `mimo-v2.5-tts`、`mimo-v2.5-tts-voiceclone`、`mimo-v2.5-tts-voicedesign`,它们的实际计费单位没有在这个 payload 里暴露。这一项我们标记为未知,不去猜。
+
+所以 93 个条目里,83 个能用 token 公式干净地报价,7 个按次报价,3 个用这个接口报不出价。**盲信公式会得到 10 个零。**
+
+## 怎么判断一个模型是按哪种方式计费?
+
+看渲染出来的定价页,而不是看接口字段。按 token 的模型画成三列表头:*输入 / 1M tokens*、*输出 / 1M tokens*、*缓存输入 / 1M tokens*。按次的模型单独画在一个标题就是 **「Priced per request」** 的区块下,只有一列 *Per request*。两种表形对应两种单位 —— 页面本身就是区分器,也是唯一不用做算术就能看出差别的地方。
+
+以下 7 个按次模型就是页面上完整的这一组:
+
+| 模型 | 厂商 | 每次价格 | 1000 张成本 |
+|---|---|---:|---:|
+| hy-image-lite | hy | **$0.002** | $2.00 |
+| qwen-image-3.0 | Alibaba | $0.030 | $30.00 |
+| doubao-seedream-5-0-260128 | ByteDance | $0.034 | $34.00 |
+| doubao-seedream-5-0-pro-260628 | ByteDance | $0.046 | $46.00 |
+| qwen-image-2.0 | Alibaba | $0.050 | $50.00 |
+| qwen-image-2.0-pro | Alibaba | $0.100 | $100.00 |
+| hy-image-v3.0 | hy | $0.100 | $100.00 |
+
+> **关键结论**:7 个按次模型全部是图片生成模型,单张价格从 $0.002 到 $0.10 —— 最便宜和最贵之间正好 50 倍。同样出一万张图,一边是 20 美元的账单,一边是 1000 美元的账单,差别只来自一个模型 ID。
+
+JSON 与页面在这 7 个条目上完全一致:`model_price` 分别是 0.002、0.03、0.034、0.046、0.05、0.1、0.1。这个一致性值得单独核对一次,因为这是两个来源之间唯一不需要任何推导就能对齐的地方。
+
+## 为什么同样的图片模型又有一份按 1M token 的价格?
+
+因为同一个网关上还有另外 6 个能出图的模型是按 token 计费的。这正是大多数成本对比漏掉的部分:**「图片生成」是一项任务,不是一个计费单位。** 同一项任务同时出现在分界线的两边。
+
+| 模型 | 输入 $/1M | 输出 $/1M | 输出倍率 | 缓存输入 |
+|---|---:|---:|:--:|:--:|
+| gpt-image-2 | $5.3846 | $32.3000 | 6.00× | 无 |
+| gpt-image-2.5-flare | $4.6500 | $28.0000 | 6.02× | 无 |
+| gpt-image-2.5-sunburst | $4.6500 | $28.0000 | 6.02× | 无 |
+| gemini-3-pro-image-preview | $0.4000 | $2.4200 | 6.05× | 无 |
+| gemini-3.1-flash-image-preview | $0.4000 | $2.4200 | 6.05× | **$0.4000** |
+| gemini-nano-banana-2.1 | $0.4200 | $2.4600 | 5.86× | 无 |
+
+两个结构性事实直接跳出来。
+
+**输出倍率被钉在 6 倍附近。** 六个模型全部落在 5.86× 到 6.05× 之间,而全目录这个字段的范围是 1.00× 到 50.00×。不管 OpenAI 和 Google 的图片定价还有什么别的差别,**两家都按大约 6 倍来给输出侧定价**。如果要比价,拿 `gemini-3-pro-image-preview` 的 $2.42/1M 输出去比 `gpt-image-2` 的 $32.30/1M 输出,差额 **13.35 倍**,而这在用户嘴里是"同一件事"。
+
+**六个里有五个不给缓存价。** 页面那一列显示横杠,接口里 `cache_ratio` 返回 `null`。也就是说这些模型不提供缓存,你在对话模型上搭的那套提示缓存策略搬不过来。
+
+## 输出到多长时,按 token 会比按次更贵?
+
+这是唯一真正决定单位选择的问题,而且它就是一行公式。单张图的按 token 成本等于输出单价乘以这张图消耗的输出 token 数:
+
+```
+单张成本 = 输出单价（每 token） × 单张图的输出 token 数
+平衡点 token 数 = 按次价格 / 输出单价
+```
+
+我们没有逐张图的 token 数实测,所以反过来给:**在各自的输出单价下,$0.05 能买到多少个输出 token。** 一张图消耗的 token 低于这个数,按 token 更便宜;高于这个数,就是 $0.05 一张更便宜。
+
+| 按 token 的图片模型 | 输出 $/1M | $0.05 能买 | $0.002 能买 | $0.10 能买 |
+|---|---:|---:|---:|---:|
+| gemini-3-pro-image-preview | $2.42 | **20,661 token** | 826 | 41,322 |
+| gemini-3.1-flash-image-preview | $2.42 | 20,661 token | 826 | 41,322 |
+| gemini-nano-banana-2.1 | $2.46 | 20,325 token | 813 | 40,650 |
+| gpt-image-2.5-flare | $28.00 | 1,786 token | 71 | 3,571 |
+| gpt-image-2.5-sunburst | $28.00 | 1,786 token | 71 | 3,571 |
+| gpt-image-2 | $32.30 | **1,548 token** | 62 | 3,096 |
+
+> **关键结论**:在 `gemini-3-pro-image-preview` 的 $2.42 输出单价下,一张 $0.05 的按次图片要消耗超过 **20661 个输出 token** 才会比按 token 贵;换到 `gpt-image-2` 的 $32.30,这个门槛只有 **1548 个 token**。按次计费本质是一份"封顶"的保险,它的价值取决于底层生成有多吃输出 —— 而这个数,两个厂商在这个 payload 里都没公布。
+
+说人话:**按次计费锁住了你的上限,按 token 计费把大输出带来的风险转移给了你。** 如果你在固定分辨率、固定模型下批量出图,又没有能力测量单张 token 数,那么固定价格是唯一能写进预算表而不算自欺欺人的数字。
+
+## 为什么你的成本脚本会把 10 个模型算成免费?
+
+因为 token 公式最直白的实现对 10 个条目是错的,而且它是往"看起来是好消息"的方向静默出错。93 个条目里有 10 个 `model_ratio = 0`,`model_ratio × 2` 于是得到 `$0.00 / $0.00`,仪表盘上它们就是免费。
+
+```python
+import json, urllib.request
+
+payload = json.load(urllib.request.urlopen("https://tokenpapa.ai/api/pricing"))
+
+def classify(m):
+    ratio = m.get("model_ratio") or 0
+    if ratio > 0:
+        inp = ratio * 2
+        out = inp * (m.get("completion_ratio") or 0)
+        return {"unit": "token", "input_per_1m": round(inp, 6),
+                "output_per_1m": round(out, 6),
+                "cached_per_1m": round(inp * (m.get("cache_ratio") or 0), 6)}
+    if m.get("model_price"):
+        return {"unit": "request", "price_per_call": m["model_price"]}
+    return {"unit": "unknown", "price_per_call": None}
+
+buckets = {"token": [], "request": [], "unknown": []}
+for m in payload["data"]:
+    buckets[classify(m)["unit"]].append(m["model_name"])
+
+for k, v in buckets.items():
+    print(f"{k:8s} {len(v):3d}")
+print("unknown:", buckets["unknown"])
+```
+
+对线上接口跑一遍,输出是 `token 83`、`request 7`、`unknown 3`,三个 unknown 就是那几个 TTS 模型。**这个教训可以推广到任何网关:一份定价 schema 里有几个互斥的价格字段,就需要几个分支,而不是两个。** "我恰好读到的那个字段是 0"和"成本是 0"是两回事,把两者混为一谈,成本模型就会整条产品线消失。
+
+第二个 bug 藏在下一层。`input × cache_ratio` 只有在缓存价确实存在时才有意义。86 个按 token 的条目里有 20 个 `cache_ratio` 返回 `null` —— 不提供缓存价。如果你的代码把 `null` 当成 0 再乘一遍,你会给 20 个**根本不支持缓存**的模型报出一个免费的缓存价。该转成 `None` 就转 `None`,那一列留空,否则你会基于一个不存在的折扣去做缓存架构。
+
+## 一个模型三种价:那个 50 倍输出倍率是哪来的?
+
+"按 token"不是一个价。每个按 token 的模型都给出输入价、输出价,通常还有缓存输入价。前两者的比值是整个目录里最大的估算误差来源,而且它在五十倍范围内浮动。
+
+| 模型 | 输入 $/1M | 输出 $/1M | 输出倍率 |
+|---|---:|---:|:--:|
+| gemini-3.5-flash | $1.2115 | $1.2115 | **1.00×** |
+| doubao-seedance-2-0-260128 | $4.3700 | $7.1800 | 1.64× |
+| hy4-flash | $0.0800 | $0.3000 | 3.75× |
+| deepseek-v4-flash | $0.3000 | $1.2000 | 4.00× |
+| qwen3.8-flash | $0.1200 | $0.5000 | 4.17× |
+| claude-sonnet-5-5 | $1.8600 | $9.3000 | 5.00× |
+| gemini-3-pro-image-preview | $0.4000 | $2.4200 | 6.05× |
+| gpt-5.6-sol | $4.6400 | $37.1200 | 8.00× |
+| doubao-seed-2-0-mini-260428 | $0.0310 | $0.3120 | 10.06× |
+| claude-haiku-5-5 | $0.0100 | $0.5000 | **50.00×** |
+
+把表的两端放在一起读,陷阱就很明显了。`claude-haiku-5-5` 拥有**整个目录最低的输入价** $0.01/1M,**同时拥有最差的输出倍率** 50×。对不同的场景,这两个事实指向相反的方向。分类任务读 370 token、写 12 token,输入压倒性占主导,它的输入价最便宜,无人能敌;写 4000 token 的生成任务,它的输出侧是输入侧的 50 倍,优势就蒸发了。
+
+反过来,`gemini-3.5-flash` 是目录里唯一真正 1.00× 的模型:两侧都是 $1.2115。它不是最便宜的模型,但它是唯一一个**对"输入重还是输出重"无感**的模型。这个性质值得和价格分开来记,因为在你还不确定自己流量长什么样的时候,它正是你想要的 —— 排序随输入输出比翻转的过程,见[一千次请求到底花多少钱](/zh/docs/blog/llm-api-cost-per-1000-requests-2026)。
+
+## 哪些模型根本不给缓存折扣?
+
+三个,其中一个恰恰是看起来便宜、所以大家喜欢用的模型。`cache_ratio` 是乘在输入价上得出缓存价的,所以值为 `1.0` 意味着**缓存输入和新鲜输入一个价** —— schema 里有缓存这一项,但一分钱不省。
+
+| 模型 | 输入 $/1M | 缓存输入 $/1M | 实际折扣 |
+|---|---:|---:|:--:|
+| claude-haiku-5-5 | $0.0100 | $0.0100 | **0%** |
+| gemini-3.1-pro-preview | $3.2300 | $3.2300 | **0%** |
+| gemini-3.1-flash-image-preview | $0.4000 | $0.4000 | **0%** |
+
+和真正打折的模型对比,省下的钱有多具体就很清楚了:`claude-fable-5` 的缓存价 $0.9563 对输入价 $9.5625,折扣 **90%**;`hy4-flash` 从 $0.08 降到 $0.003,折扣 **96.25%**。一个 75% 前缀命中的负载,在打折模型上能省掉大约七成输入账单;同样的架构套在 haiku 上,省下来的是零 —— 因为没有可省的东西。
+
+这不是说 haiku 不好。它 $0.01/1M 的输入价本来就低于大多数模型的**缓存价** —— 对 $0.08 打九折之后是 $0.008,和 haiku 不打折的 $0.01 很接近。要点在架构层面:**在一个模型上有效的优化,在另一个模型上可能完全无效,而价格数据在你动手之前就告诉了你答案。** 缓存命中的计账细节见 [DeepSeek 缓存命中优化](/zh/docs/blog/deepseek-cache-hit-optimization)。
+
+## 那到底该按哪种方式做预算?
+
+按模型真实的计费单位做预算,并且**不要在没有实测常数的情况下跨单位换算**。
+
+- **固定参数的批量出图 / 出视频** → 按次。价格事前可知,不随输出大小漂移,7 个按次模型从 $0.002 到 $0.10,选对就是 50 倍。
+- **输出长度可变的按 token 模型** → 按 token,但必须设 `max_tokens` 上限,因为 50 倍倍率就住在输出那一列。
+- **长上下文读、短回答** → 按 token,先看 `cache_ratio`。这类负载的账单几乎全在输入侧。
+- **混合流量** → 一把 key、多个模型、按请求路由。计费单位跟着模型 ID 走,所以同一个 OpenAI 兼容客户端可以同时服务一个按次的图片模型和一个按 token 的对话模型,除了 `model` 字符串之外不用改任何代码。
+
+可复用的那条规则是:**计费单位是模型的属性,不是任务的属性。** "生成一张图"这件事,在同一个网关上同时对应 6 个按 token 的模型和 7 个按次的模型,而只有后一组给你一个能乘上张数的数字。
+
+---
+
+## 常见问题
+
+### 出图这种情况按次计费一定比按 token 便宜?
+
+不是,而且平衡点取决于两个厂商都没公布的那个数。按 `gpt-image-2` 每百万输出 32.30 美元算,$0.05 只买到 1548 个输出 token,单张超过这个数就是 $0.05 一张划算;按 `gemini-3-pro-image-preview` 的 2.42 美元算,门槛是 20661 个 token。跨单位换算之前,先在自己的负载上量单张 token 数。
+
+### 为什么有十个模型显示价格为零?
+
+93 个条目里有 10 个 `model_ratio = 0`:7 个按次图片模型,真实价格在 `model_price` 里;另外 3 个 `mimo-v2.5-tts` 变体,计费单位没有在这个 payload 里暴露。按 token 的公式对这 10 个都返回 $0.00。要读 `quota_type` 来分支,并且把 3 个 TTS 当成未知而不是免费。
+
+### 50 倍输出倍率是不是意味着模型很贵?
+
+只有当你的场景写很多输出时才成立。`claude-haiku-5-5` 是 50 倍倍率配上全目录最低的输入价 $0.01/1M,所以在分类、RAG 这类输入主导的任务上它仍然赢。倍率真正起决定作用,是在输出 token 开始和输入 token 争夺账单份额的时候 —— 翻译、代码生成、图片生成。
+
+### 一把 API Key 能同时用两种计费单位吗?
+
+可以。本文所有模型都由 `https://tokenpapa.ai/v1` 这一把 OpenAI 兼容 Key 提供服务,在按次的图片模型和按 token 的对话模型之间切换,只是改一下 `model` 字符串。计费跟着模型走,所以一本账能覆盖两种单位。
+
+---
+
+## 开始使用
+
+在选单位之前,先把实时价格自己看一遍 —— 按次区块和三列 token 表都在同一个页面上:
+
+- 从 [tokenpapa.ai/pricing](https://tokenpapa.ai/pricing) 开始,按次模型单独成组
+- 在 [tokenpapa.ai/register](https://tokenpapa.ai/register) 注册,一把 key 覆盖全部 93 个条目
+- 在 [tokenpapa.ai/keys](https://tokenpapa.ai/keys) 生成 Key
+- 客户端指向 `https://tokenpapa.ai/v1`,继续用原来的 SDK
+- 在 [tokenpapa.ai/dashboard/overview](https://tokenpapa.ai/dashboard/overview) 看用量
+
+其他几层计费的延伸阅读:[一千次请求到底花多少钱](/zh/docs/blog/llm-api-cost-per-1000-requests-2026)、[每个开发者写代码补全花多少](/zh/docs/blog/llm-code-completion-cost-per-developer-2026)、[批量与回填的成本](/zh/docs/blog/batch-llm-processing-cost-2026)、以及按 token 计费图片模型的 [GPT Image 2.5 flare 与 sunburst 指南](/zh/docs/blog/gpt-image-2-5-flare-sunburst-guide)。
+
+---
+
+*价格读自 `https://tokenpapa.ai/api/pricing` 与 `https://tokenpapa.ai/pricing`,时间 2026-12-31。单价为匿名账号可选的最低倍率,你的分组可能不同。本文是计费结构分析,不涉及输出质量评价。最后更新 2026-12-31。*
